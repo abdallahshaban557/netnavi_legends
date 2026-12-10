@@ -20,6 +20,9 @@ class NaviStageView extends StatefulWidget {
     this.cameraDistance = 3.2,
     this.cameraTargetY = 0.88,
     this.overlayBottom,
+    this.swipeOnCharacterChange = false,
+    this.transitionDirection = 1,
+    this.onHorizontalSwipe,
   });
 
   final NetNaviProfile profile;
@@ -30,6 +33,9 @@ class NaviStageView extends StatefulWidget {
   final double cameraDistance;
   final double cameraTargetY;
   final Widget? overlayBottom;
+  final bool swipeOnCharacterChange;
+  final int transitionDirection;
+  final ValueChanged<int>? onHorizontalSwipe;
 
   @override
   State<NaviStageView> createState() => _NaviStageViewState();
@@ -42,11 +48,27 @@ class _NaviStageViewState extends State<NaviStageView> {
 
   NaviStudioStage? _stage;
   NaviRig? _rig;
+  NaviRig? _exitingRig;
+
+  // 3D swipe-away / slide-in transition state
+  double _transitionProgress = 1.0;
+  static const double _transitionDuration = 0.36;
+  int _activeTransitionDir = 1;
+  vm.Vector3 _exitStartPos = vm.Vector3.zero();
+  double _exitStartScale = 1.0;
+  Color _fromAccentColor = const Color(0xFF00E5FF);
+  Color _toAccentColor = const Color(0xFF00E5FF);
 
   double _yaw = 0.28;
   double _pitch = 0.16;
   double _distance = 3.2;
   bool _dragging = false;
+  double _panStartTime = 0.0;
+  double _panTotalDx = 0.0;
+  double _panTotalDy = 0.0;
+  double _panStartYaw = 0.28;
+  double _panStartPitch = 0.16;
+  bool _resetCameraToHero = false;
 
   double _elapsed = 0.0;
   double _emoteTimer = 0.0;
@@ -77,24 +99,68 @@ class _NaviStageViewState extends State<NaviStageView> {
     }
   }
 
-  void _rebuildNaviRig(NetNaviProfile profile) {
-    if (_rig != null) {
-      _scene.root.remove(_rig!.root);
-    }
+  void _rebuildNaviRig(NetNaviProfile profile, {bool animateSwipe = false, int direction = 1}) {
     final nextRig = NaviMeshBuilder.build(profile);
     // Rotate Navi by PI around Y so its front (+Z local) faces the -Z camera cleanly.
     nextRig.root.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi);
-    nextRig.root.position = vm.Vector3(0, 0.0, 0);
-    _scene.add(nextRig.root);
-    _rig = nextRig;
-    _stage?.updateAccent(profile.glowColor);
+
+    if (animateSwipe && _rig != null) {
+      // Remove any previously exiting rig if user cycles rapidly
+      if (_exitingRig != null) {
+        _scene.root.remove(_exitingRig!.root);
+      }
+      _exitingRig = _rig;
+      _exitStartPos = _exitingRig!.root.position.clone();
+      _exitStartScale = _exitingRig!.root.scale.x;
+
+      _activeTransitionDir = direction >= 0 ? 1 : -1;
+      _transitionProgress = 0.0;
+      _fromAccentColor = _toAccentColor;
+      _toAccentColor = profile.glowColor;
+
+      final screenRight = _screenRightVector();
+      final forward = _horizontalForwardVector();
+      nextRig.root.position = screenRight * (_activeTransitionDir * 5.2) - forward * 0.35;
+      nextRig.root.scale = vm.Vector3.all(0.72);
+      nextRig.root.rotation = vm.Quaternion.axisAngle(
+        vm.Vector3(0, 1, 0),
+        math.pi + _activeTransitionDir * 0.45,
+      );
+      _scene.add(nextRig.root);
+      _rig = nextRig;
+    } else {
+      if (_exitingRig != null) {
+        _scene.root.remove(_exitingRig!.root);
+        _exitingRig = null;
+      }
+      if (_rig != null) {
+        _scene.root.remove(_rig!.root);
+      }
+      nextRig.root.position = vm.Vector3.zero();
+      nextRig.root.scale = vm.Vector3.all(1.0);
+      _scene.add(nextRig.root);
+      _rig = nextRig;
+      _transitionProgress = 1.0;
+      _fromAccentColor = profile.glowColor;
+      _toAccentColor = profile.glowColor;
+      _stage?.updateAccent(profile.glowColor);
+    }
   }
+
+  vm.Vector3 _screenRightVector() => vm.Vector3(-math.cos(_yaw), 0.0, math.sin(_yaw));
+
+  vm.Vector3 _horizontalForwardVector() => vm.Vector3(math.sin(_yaw), 0.0, math.cos(_yaw));
 
   @override
   void didUpdateWidget(covariant NaviStageView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_ready && _visualSignature(oldWidget.profile) != _visualSignature(widget.profile)) {
-      _rebuildNaviRig(widget.profile);
+      final switchedCharacter = oldWidget.profile.id != widget.profile.id;
+      _rebuildNaviRig(
+        widget.profile,
+        animateSwipe: widget.swipeOnCharacterChange && switchedCharacter,
+        direction: widget.transitionDirection,
+      );
     }
     if (oldWidget.emoteVersion != widget.emoteVersion ||
         oldWidget.emote != widget.emote) {
@@ -118,6 +184,72 @@ class _NaviStageViewState extends State<NaviStageView> {
 
     if (widget.autoRotate && !_dragging) {
       _yaw += safeDt * 0.34;
+    }
+
+    if (_resetCameraToHero && !_dragging) {
+      final k = 1.0 - math.exp(-10.0 * safeDt);
+      _yaw += (0.28 - _yaw) * k;
+      _pitch += (0.16 - _pitch) * k;
+      if ((_yaw - 0.28).abs() < 0.005 && (_pitch - 0.16).abs() < 0.005) {
+        _yaw = 0.28;
+        _pitch = 0.16;
+        _resetCameraToHero = false;
+      }
+    }
+
+    if (_transitionProgress < 1.0) {
+      _transitionProgress = (_transitionProgress + safeDt / _transitionDuration).clamp(0.0, 1.0);
+      final t = _transitionProgress;
+      // Snappy whip-away curve for outgoing fighter + crisp ease-out settle for incoming fighter
+      final tOut = 1.0 - math.pow(1.0 - t, 2.3).toDouble();
+      final tIn = 1.0 - math.pow(1.0 - t, 3.2).toDouble();
+      final dir = _activeTransitionDir.toDouble();
+      final screenRight = _screenRightVector();
+      final forward = _horizontalForwardVector();
+
+      if (_exitingRig != null) {
+        final exitTarget = -screenRight * (dir * 5.2) + forward * 0.65;
+        _exitingRig!.root.position = _exitStartPos + (exitTarget - _exitStartPos) * tOut;
+        final exitScale = _exitStartScale + (0.60 - _exitStartScale) * tOut;
+        _exitingRig!.root.scale = vm.Vector3.all(exitScale);
+        _exitingRig!.root.rotation = vm.Quaternion.euler(
+          math.pi - dir * 0.55 * tOut,
+          0.0,
+          dir * 0.16 * tOut,
+        );
+        _exitingRig!.animate(time: _elapsed, dt: safeDt);
+      }
+
+      if (_rig != null) {
+        final enterStart = screenRight * (dir * 5.2) - forward * 0.35;
+        final enterPos = enterStart * (1.0 - tIn);
+        // Subtle heroic hop arc as the incoming fighter lands on the pedestal
+        enterPos.y = math.sin(tIn * math.pi) * 0.14;
+        _rig!.root.position = enterPos;
+        final enterScale = 0.72 + 0.28 * tIn;
+        _rig!.root.scale = vm.Vector3.all(enterScale);
+        _rig!.root.rotation = vm.Quaternion.euler(
+          math.pi + dir * 0.45 * (1.0 - tIn),
+          0.0,
+          -dir * 0.12 * (1.0 - tIn),
+        );
+      }
+
+      final blendedAccent = Color.lerp(_fromAccentColor, _toAccentColor, tIn) ?? _toAccentColor;
+      _stage?.updateAccent(blendedAccent);
+
+      if (_transitionProgress >= 1.0) {
+        if (_exitingRig != null) {
+          _scene.root.remove(_exitingRig!.root);
+          _exitingRig = null;
+        }
+        if (_rig != null) {
+          _rig!.root.position = vm.Vector3.zero();
+          _rig!.root.scale = vm.Vector3.all(1.0);
+          _rig!.root.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi);
+        }
+        _stage?.updateAccent(_toAccentColor);
+      }
     }
 
     if (_activeEmote != NaviEmote.focusSync && _emoteTimer > 0) {
@@ -223,10 +355,40 @@ class _NaviStageViewState extends State<NaviStageView> {
       children: [
         if (widget.interactive)
           GestureDetector(
-            onPanStart: (_) => _dragging = true,
-            onPanEnd: (_) => _dragging = false,
+            onPanStart: (_) {
+              _dragging = true;
+              _resetCameraToHero = false;
+              _panStartTime = _elapsed;
+              _panTotalDx = 0.0;
+              _panTotalDy = 0.0;
+              _panStartYaw = _yaw;
+              _panStartPitch = _pitch;
+            },
+            onPanEnd: (details) {
+              _dragging = false;
+              if (widget.onHorizontalSwipe != null) {
+                final panDuration = _elapsed - _panStartTime;
+                final vx = details.velocity.pixelsPerSecond.dx;
+                final vy = details.velocity.pixelsPerSecond.dy;
+                final isQuickSwipe = panDuration < 0.38 &&
+                    _panTotalDx.abs() > 44 &&
+                    _panTotalDx.abs() > _panTotalDy.abs() * 1.5 &&
+                    (vx.abs() > 480 || (_panTotalDx.abs() > 110 && vx.abs() > vy.abs() * 1.4));
+                if (isQuickSwipe) {
+                  // Undo the brief orbit jitter from the swipe and re-center smoothly
+                  _yaw = _panStartYaw;
+                  _pitch = _panStartPitch;
+                  _resetCameraToHero = true;
+                  // Swipe left (dx < 0) advances to next (+1); swipe right (dx > 0) goes to previous (-1)
+                  final swipeDir = _panTotalDx < 0 ? 1 : -1;
+                  widget.onHorizontalSwipe!(swipeDir);
+                }
+              }
+            },
             onPanCancel: () => _dragging = false,
             onPanUpdate: (details) {
+              _panTotalDx += details.delta.dx;
+              _panTotalDy += details.delta.dy;
               _yaw -= details.delta.dx * 0.012;
               _pitch = (_pitch + details.delta.dy * 0.008).clamp(-0.22, 0.72);
             },

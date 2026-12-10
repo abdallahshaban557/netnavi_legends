@@ -26,6 +26,7 @@ class RosterHomeScreen extends StatefulWidget {
 
 class _RosterHomeScreenState extends State<RosterHomeScreen> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'roster_keyboard_focus');
+  int _switchDirection = 1;
 
   @override
   void initState() {
@@ -47,9 +48,23 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
     final currentIdx = list.indexWhere((n) => n.id == widget.appState.activeNavi.id);
     final safeIdx = currentIdx < 0 ? 0 : currentIdx;
     final nextIdx = (safeIdx + delta) % list.length;
+    setState(() {
+      _switchDirection = delta >= 0 ? 1 : -1;
+    });
     widget.appState.selectActiveNavi(
       list[nextIdx < 0 ? nextIdx + list.length : nextIdx].id,
     );
+  }
+
+  void _selectCharacterAt(int targetIndex) {
+    final list = widget.appState.navis;
+    if (targetIndex < 0 || targetIndex >= list.length) return;
+    final currentIdx = list.indexWhere((n) => n.id == widget.appState.activeNavi.id);
+    if (currentIdx == targetIndex) return;
+    setState(() {
+      _switchDirection = targetIndex > currentIdx ? 1 : -1;
+    });
+    widget.appState.selectActiveNavi(list[targetIndex].id);
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
@@ -87,13 +102,16 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Full-bleed live 3D Character Stage framed cleanly above the bottom HUD layer
+              // Full-bleed live 3D Character Stage with 3D swipe-away/slide-in switching
               NaviStageView(
                 profile: active,
                 autoRotate: false,
                 interactive: true,
                 cameraDistance: 3.35,
                 cameraTargetY: 0.60,
+                swipeOnCharacterChange: true,
+                transitionDirection: _switchDirection,
+                onHorizontalSwipe: navis.length > 1 ? _cycleCharacter : null,
               ),
 
               // Dramatic radial edge vignette + bottom scrim for fighting-game depth
@@ -115,83 +133,113 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                 ),
               ),
 
-              // Dramatic Floating Fighter Callsign Nameplate (upper-left below game top bar)
+              // Dramatic Floating Fighter Callsign Nameplate (swipes cleanly in sync with 3D fighter)
               Positioned(
                 top: 74,
                 left: 22,
                 child: IgnorePointer(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Transform(
-                            transform: Matrix4.skewX(-0.2),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              color: active.glowColor,
-                              child: Text(
-                                'UNIT ${(activeIndex + 1).toString().padLeft(2, '0')} / ${navis.length.toString().padLeft(2, '0')}',
-                                style: GameText.mono(10.5, color: const Color(0xFF040812)),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: (currentChild, previousChildren) => Stack(
+                      alignment: Alignment.topLeft,
+                      children: [
+                        ...previousChildren,
+                        if (currentChild != null) currentChild,
+                      ],
+                    ),
+                    transitionBuilder: (child, animation) {
+                      final isIncoming = child.key == ValueKey<String>(active.id);
+                      final offsetTween = Tween<Offset>(
+                        begin: Offset(
+                          isIncoming ? 0.26 * _switchDirection : -0.26 * _switchDirection,
+                          0.0,
+                        ),
+                        end: Offset.zero,
+                      );
+                      return FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: offsetTween.animate(animation),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: Column(
+                      key: ValueKey<String>(active.id),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Transform(
+                              transform: Matrix4.skewX(-0.2),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                color: active.glowColor,
+                                child: Text(
+                                  'UNIT ${(activeIndex + 1).toString().padLeft(2, '0')} / ${navis.length.toString().padLeft(2, '0')}',
+                                  style: GameText.mono(10.5, color: const Color(0xFF040812)),
+                                ),
                               ),
                             ),
+                            if (navis.length > 1) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xAA071326),
+                                  border: Border.all(color: const Color(0x4400E5FF)),
+                                ),
+                                child: Text(
+                                  '◄ / ► OR SWIPE',
+                                  style: GameText.mono(9.5, color: const Color(0xFF9BE7FF)),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          active.name.toUpperCase(),
+                          style: GameText.display(
+                            34,
+                            color: Colors.white,
+                            glowColor: active.glowColor,
+                            letterSpacing: 2.0,
                           ),
-                          if (navis.length > 1) ...[
+                        ),
+                        const SizedBox(height: 4),
+                        // Glowing diagonal energy accent underline
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Transform(
+                              transform: Matrix4.skewX(-0.3),
+                              child: Container(
+                                width: 72,
+                                height: 3.5,
+                                decoration: BoxDecoration(
+                                  color: active.glowColor,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: active.glowColor.withValues(alpha: 0.8),
+                                      blurRadius: 10,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                             const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xAA071326),
-                                border: Border.all(color: const Color(0x4400E5FF)),
-                              ),
-                              child: Text(
-                                '◄ / ► CYCLE',
-                                style: GameText.mono(9.5, color: const Color(0xFF9BE7FF)),
-                              ),
+                            Text(
+                              '${active.chassis.label.toUpperCase()}  //  ${active.weapon.label.toUpperCase()}',
+                              style: GameText.mono(10.5, color: Colors.white70),
                             ),
                           ],
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        active.name.toUpperCase(),
-                        style: GameText.display(
-                          34,
-                          color: Colors.white,
-                          glowColor: active.glowColor,
-                          letterSpacing: 2.0,
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      // Glowing diagonal energy accent underline
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Transform(
-                            transform: Matrix4.skewX(-0.3),
-                            child: Container(
-                              width: 72,
-                              height: 3.5,
-                              decoration: BoxDecoration(
-                                color: active.glowColor,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: active.glowColor.withValues(alpha: 0.8),
-                                    blurRadius: 10,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${active.chassis.label.toUpperCase()}  //  ${active.weapon.label.toUpperCase()}',
-                            style: GameText.mono(10.5, color: Colors.white70),
-                          ),
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -208,6 +256,7 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                       label: 'NEW',
                       color: GameColors.emerald,
                       onTap: () {
+                        setState(() => _switchDirection = 1);
                         widget.appState.createNewNavi();
                         _focusNode.requestFocus();
                       },
@@ -219,6 +268,7 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                         label: 'DEL',
                         color: GameColors.crimson,
                         onTap: () {
+                          setState(() => _switchDirection = -1);
                           widget.appState.deleteNavi(active.id);
                           _focusNode.requestFocus();
                         },
@@ -395,7 +445,7 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   GameActionButton(
-                    label: 'Jack In // Battle',
+                    label: 'Battle',
                     icon: Icons.flash_on,
                     accentColor: GameColors.crimson,
                     filled: true,
@@ -461,6 +511,7 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                     cursor: SystemMouseCursors.click,
                     child: GestureDetector(
                       onTap: () {
+                        setState(() => _switchDirection = 1);
                         widget.appState.createNewNavi();
                         _focusNode.requestFocus();
                       },
@@ -492,7 +543,7 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
                     onTap: () {
-                      widget.appState.selectActiveNavi(n.id);
+                      _selectCharacterAt(index);
                       _focusNode.requestFocus();
                     },
                     child: ClipPath(

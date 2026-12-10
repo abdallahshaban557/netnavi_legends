@@ -209,7 +209,7 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
                   ),
                   const SizedBox(width: 12),
                   GameActionButton(
-                    label: 'Jack In',
+                    label: 'Battle',
                     icon: Icons.flash_on,
                     accentColor: GameColors.crimson,
                     filled: true,
