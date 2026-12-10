@@ -234,35 +234,6 @@ class _NaviStageViewState extends State<NaviStageView> {
           )
         else
           view,
-        if (widget.interactive)
-          Positioned(
-            top: 10,
-            right: 10,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: const Color(0xAA071326),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0x5500E5FF)),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.threed_rotation, size: 14, color: Color(0xFF00E5FF)),
-                  SizedBox(width: 5),
-                  Text(
-                    'DRAG TO ORBIT',
-                    style: TextStyle(
-                      color: Color(0xFF9BE7FF),
-                      fontSize: 10,
-                      letterSpacing: 1.1,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         if (widget.overlayBottom != null)
           Positioned(
             left: 12,

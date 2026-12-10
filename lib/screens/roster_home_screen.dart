@@ -2,11 +2,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netnavi_legends/models/navi_models.dart';
 import 'package:netnavi_legends/state/app_state.dart';
+import 'package:netnavi_legends/widgets/game_ui.dart';
 import 'package:netnavi_legends/widgets/navi_stage_view.dart';
 
-/// Full-bleed 3D Character Showcase home screen with keyboard arrow-key
-/// cycling (`←` / `→`), on-screen cycle arrows, and a floating HUD status
-/// layer anchored at the bottom of the character.
+/// Full-bleed Arcade / Fighting-Game 3D Character Select screen with keyboard
+/// arrow-key cycling (`←` / `→`), dramatic fighter nameplate, chamfered bottom
+/// status HUD layer, skewed stat gauges, and interactive character slots.
 class RosterHomeScreen extends StatefulWidget {
   const RosterHomeScreen({
     super.key,
@@ -76,16 +77,16 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF0C182E),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFF00FFAA), width: 1.2),
+          backgroundColor: const Color(0xFF0A162B),
+          shape: const BeveledRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(14)),
+            side: BorderSide(color: GameColors.emerald, width: 1.4),
           ),
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.download, color: Color(0xFF00FFAA)),
-              SizedBox(width: 8),
-              Text('Import Navi DNA'),
+              const Icon(Icons.download, color: GameColors.emerald),
+              const SizedBox(width: 8),
+              Text('IMPORT NAVI DNA', style: GameText.display(16, color: GameColors.emerald)),
             ],
           ),
           content: Column(
@@ -93,28 +94,35 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Paste a NAVI1:... share code to add a custom 3D NetNavi to your roster.',
-                style: TextStyle(color: Colors.white70, fontSize: 13),
+                'Paste a NAVI1:... share code to deploy a custom 3D NetNavi into your roster.',
+                style: TextStyle(color: Colors.white70, fontSize: 12.5),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: ctrl,
                 maxLines: 3,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                style: GameText.mono(11.5, color: GameColors.cyan),
                 decoration: InputDecoration(
                   hintText: 'NAVI1:eyJpZCI6...',
                   errorText: error,
-                  border: const OutlineInputBorder(),
                 ),
               ),
             ],
           ),
           actions: [
-            TextButton(
+            GameActionButton(
+              label: 'Cancel',
+              accentColor: Colors.white54,
+              filled: false,
+              compact: true,
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
             ),
-            FilledButton(
+            GameActionButton(
+              label: 'Deploy',
+              icon: Icons.download,
+              accentColor: GameColors.emerald,
+              filled: true,
+              compact: true,
               onPressed: () {
                 final imported = widget.appState.importNaviFromShareCode(ctrl.text);
                 if (imported == null) {
@@ -126,7 +134,6 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                   );
                 }
               },
-              child: const Text('Import'),
             ),
           ],
         ),
@@ -162,152 +169,155 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
         behavior: HitTestBehavior.translucent,
         onTap: () => _focusNode.requestFocus(),
         child: Container(
-          color: const Color(0xFF050A15),
+          color: GameColors.voidBg,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Full-bleed live 3D Character Stage (framed cleanly above the bottom status layer)
+              // Full-bleed live 3D Character Stage framed cleanly above the bottom HUD layer
               NaviStageView(
                 profile: active,
                 autoRotate: false,
                 interactive: true,
                 cameraDistance: 3.35,
-                cameraTargetY: 0.64,
+                cameraTargetY: 0.60,
               ),
 
-              // Subtle bottom gradient scrim so status overlay reads effortlessly
+              // Dramatic radial edge vignette + bottom scrim for fighting-game depth
               IgnorePointer(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Container(
-                    height: 240,
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color(0x00050A15),
-                          Color(0xCC050A15),
-                          Color(0xF5050A15),
-                        ],
-                      ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0.0, 0.52, 0.80, 1.0],
+                      colors: [
+                        const Color(0x55040812),
+                        const Color(0x00040812),
+                        const Color(0xCC040812),
+                        const Color(0xFA040812),
+                      ],
                     ),
                   ),
                 ),
               ),
 
-              // Top-left: Character index + arrow-key hint badge
+              // Dramatic Floating Fighter Callsign Nameplate (upper-left below game top bar)
               Positioned(
-                top: 14,
-                left: 16,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xCC071326),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: active.glowColor.withValues(alpha: 0.6)),
-                      ),
-                      child: Row(
+                top: 74,
+                left: 22,
+                child: IgnorePointer(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
+                          Transform(
+                            transform: Matrix4.skewX(-0.2),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               color: active.glowColor,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: active.glowColor.withValues(alpha: 0.7),
-                                  blurRadius: 6,
-                                ),
-                              ],
+                              child: Text(
+                                'UNIT ${(activeIndex + 1).toString().padLeft(2, '0')} / ${navis.length.toString().padLeft(2, '0')}',
+                                style: GameText.mono(10.5, color: const Color(0xFF040812)),
+                              ),
+                            ),
+                          ),
+                          if (navis.length > 1) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: const Color(0xAA071326),
+                                border: Border.all(color: const Color(0x4400E5FF)),
+                              ),
+                              child: Text(
+                                '◄ / ► CYCLE',
+                                style: GameText.mono(9.5, color: const Color(0xFF9BE7FF)),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        active.name.toUpperCase(),
+                        style: GameText.display(
+                          34,
+                          color: Colors.white,
+                          glowColor: active.glowColor,
+                          letterSpacing: 2.0,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      // Glowing diagonal energy accent underline
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Transform(
+                            transform: Matrix4.skewX(-0.3),
+                            child: Container(
+                              width: 72,
+                              height: 3.5,
+                              decoration: BoxDecoration(
+                                color: active.glowColor,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: active.glowColor.withValues(alpha: 0.8),
+                                    blurRadius: 10,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            'CHARACTER ${activeIndex + 1} / ${navis.length}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.1,
-                              color: Colors.white,
-                            ),
+                            '${active.chassis.label.toUpperCase()}  //  ${active.weapon.label.toUpperCase()}',
+                            style: GameText.mono(10.5, color: Colors.white70),
                           ),
                         ],
                       ),
-                    ),
-                    if (navis.length > 1) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xB3071326),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: const Color(0x3300E5FF)),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.keyboard_arrow_left, size: 14, color: Color(0xFF00E5FF)),
-                            Icon(Icons.keyboard_arrow_right, size: 14, color: Color(0xFF00E5FF)),
-                            SizedBox(width: 4),
-                            Text(
-                              'ARROW KEYS TO CYCLE',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.9,
-                                color: Color(0xFF9BE7FF),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
-                  ],
+                  ),
                 ),
               ),
 
-              // Top-left (below drag badge on right): Quick utility actions
+              // Top-right Utility Controls (below DRAG TO ORBIT badge)
               Positioned(
-                top: 46,
-                right: 10,
+                top: 74,
+                right: 16,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _topActionBtn(
+                    _hudMiniBtn(
                       icon: Icons.add,
-                      label: 'New',
-                      color: const Color(0xFF00FFAA),
+                      label: 'NEW',
+                      color: GameColors.emerald,
                       onTap: () {
                         widget.appState.createNewNavi();
                         _focusNode.requestFocus();
                       },
                     ),
                     const SizedBox(width: 6),
-                    _topActionBtn(
+                    _hudMiniBtn(
                       icon: Icons.share,
-                      label: 'Share',
-                      color: const Color(0xFF00E5FF),
+                      label: 'DNA',
+                      color: GameColors.cyan,
                       onTap: () => _shareDna(context, active),
                     ),
                     const SizedBox(width: 6),
-                    _topActionBtn(
+                    _hudMiniBtn(
                       icon: Icons.download,
-                      label: 'Import',
-                      color: const Color(0xFF00E5FF),
+                      label: 'IMPORT',
+                      color: GameColors.cyan,
                       onTap: () => _showImportDialog(context),
                     ),
                     if (navis.length > 1) ...[
                       const SizedBox(width: 6),
-                      _topActionBtn(
+                      _hudMiniBtn(
                         icon: Icons.delete_outline,
-                        label: 'Delete',
-                        color: Colors.redAccent,
+                        label: 'DEL',
+                        color: GameColors.crimson,
                         onTap: () {
                           widget.appState.deleteNavi(active.id);
                           _focusNode.requestFocus();
@@ -318,43 +328,45 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                 ),
               ),
 
-              // Left & Right Character Cycle Arrows
+              // Left & Right Angled Wing Cycle Triggers
               if (navis.length > 1) ...[
                 Positioned(
-                  left: 20,
+                  left: 18,
                   top: 0,
-                  bottom: 150,
+                  bottom: 170,
                   child: Center(
-                    child: _cycleArrowButton(
+                    child: _wingArrowButton(
                       icon: Icons.chevron_left,
-                      tooltip: 'Previous character (←)',
+                      tooltip: 'Previous Fighter (←)',
+                      accent: active.glowColor,
                       onTap: () => _cycleCharacter(-1),
                     ),
                   ),
                 ),
                 Positioned(
-                  right: 20,
+                  right: 18,
                   top: 0,
-                  bottom: 150,
+                  bottom: 170,
                   child: Center(
-                    child: _cycleArrowButton(
+                    child: _wingArrowButton(
                       icon: Icons.chevron_right,
-                      tooltip: 'Next character (→)',
+                      tooltip: 'Next Fighter (→)',
+                      accent: active.glowColor,
                       onTap: () => _cycleCharacter(1),
                     ),
                   ),
                 ),
               ],
 
-              // Floating Character Status Layer anchored at the bottom of the character
+              // Floating Chamfered Fighting-Game Status Dock at Bottom of Character
               Positioned(
                 left: 16,
                 right: 16,
                 bottom: 14,
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 980),
-                    child: _buildBottomStatusLayer(context, navis, active),
+                    constraints: const BoxConstraints(maxWidth: 1020),
+                    child: _buildBottomGameDock(context, navis, active),
                   ),
                 ),
               ),
@@ -365,208 +377,163 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
     );
   }
 
-  Widget _topActionBtn({
+  Widget _hudMiniBtn({
     required IconData icon,
     required String label,
     required Color color,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: const Color(0xCC071326),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: color.withValues(alpha: 0.45)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 13, color: color),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: color,
-              ),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: ClipPath(
+          clipper: const ChamferClipper(cutTL: 6, cutBR: 6),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xCC071326),
+              border: Border.all(color: color.withValues(alpha: 0.55)),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _cycleArrowButton({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: const Color(0xCC0A1830),
-        shape: const CircleBorder(
-          side: BorderSide(color: Color(0x7700E5FF), width: 1.4),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Icon(icon, color: const Color(0xFF00E5FF), size: 30),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 13, color: color),
+                const SizedBox(width: 4),
+                Text(label, style: GameText.mono(10, color: color)),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildBottomStatusLayer(
+  Widget _wingArrowButton({
+    required IconData icon,
+    required String tooltip,
+    required Color accent,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: ClipPath(
+            clipper: const ChamferClipper(cutTL: 10, cutBR: 10),
+            child: Container(
+              width: 44,
+              height: 68,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    accent.withValues(alpha: 0.25),
+                    const Color(0xCC061021),
+                    accent.withValues(alpha: 0.18),
+                  ],
+                ),
+                border: Border.all(color: accent.withValues(alpha: 0.7), width: 1.4),
+              ),
+              child: Icon(icon, color: accent, size: 32),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomGameDock(
     BuildContext context,
     List<NetNaviProfile> navis,
     NetNaviProfile active,
   ) {
     final stats = active.stats;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: const Color(0xDE071326),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: active.glowColor.withValues(alpha: 0.48), width: 1.2),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0xAA000000),
-            blurRadius: 24,
-            offset: Offset(0, 8),
-          ),
-        ],
+    return GameHudFrame(
+      accentColor: active.glowColor,
+      borderAlpha: 0.55,
+      cutTL: 18,
+      cutBR: 18,
+      glowShadow: true,
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xE80A1830), Color(0xF0050C1B)],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Row 1: Character Name + Loadout Pills + Primary Battle / Customize CTAs
+          // Row 1: Loadout Spec Tags + Heroic BATTLE / CUSTOMIZE Buttons
           Wrap(
             spacing: 12,
             runSpacing: 10,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              // Identity & Loadout tags
               Wrap(
-                spacing: 10,
+                spacing: 6,
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            active.name,
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.5,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _swatchDot(active.primaryColor),
-                          const SizedBox(width: 4),
-                          _swatchDot(active.secondaryColor),
-                          const SizedBox(width: 4),
-                          _swatchDot(active.glowColor, glow: true),
-                        ],
-                      ),
-                      Text(
-                        'OP: ${active.operatorName}  •  ${active.chipFolder.length} Battle Chips',
-                        style: const TextStyle(fontSize: 11, color: Colors.white60),
-                      ),
-                    ],
-                  ),
-                  _loadoutChip(active.helmet.icon, active.helmet.label),
-                  _loadoutChip(active.chassis.icon, active.chassis.label),
-                  _loadoutChip(active.weapon.icon, active.weapon.label),
-                  _loadoutChip(active.backModule.icon, active.backModule.label),
-                  _loadoutChip(
+                  _specTag(active.helmet.icon, active.helmet.label),
+                  _specTag(active.chassis.icon, active.chassis.label),
+                  _specTag(active.weapon.icon, active.weapon.label),
+                  _specTag(active.backModule.icon, active.backModule.label),
+                  _specTag(
                     active.exAbility.icon,
-                    'EX: ${active.exAbility.label}',
+                    'EX // ${active.exAbility.label}',
                     accent: active.glowColor,
                   ),
                 ],
               ),
-
-              // Primary Battle & Customize buttons
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  FilledButton.icon(
+                  GameActionButton(
+                    label: 'Jack In // Battle',
+                    icon: Icons.flash_on,
+                    accentColor: GameColors.crimson,
+                    filled: true,
+                    cutSize: 10,
                     onPressed: widget.onBattle,
-                    icon: const Icon(Icons.flash_on, size: 18),
-                    label: const Text(
-                      'BATTLE',
-                      style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.9),
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF2E63),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonalIcon(
+                  const SizedBox(width: 10),
+                  GameActionButton(
+                    label: 'Customize',
+                    icon: Icons.tune,
+                    accentColor: GameColors.cyan,
+                    filled: false,
+                    cutSize: 10,
                     onPressed: widget.onCustomize,
-                    icon: const Icon(Icons.tune, size: 17),
-                    label: const Text(
-                      'CUSTOMIZE',
-                      style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.8),
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0x2800E5FF),
-                      foregroundColor: const Color(0xFF00E5FF),
-                      side: const BorderSide(color: Color(0x8800E5FF)),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
                   ),
                 ],
               ),
             ],
           ),
 
-          const SizedBox(height: 10),
-          const Divider(height: 1, color: Color(0x2600E5FF)),
-          const SizedBox(height: 10),
+          const SizedBox(height: 11),
 
-          // Row 2: Live Character Status / Combat Specs Bar
+          // Row 2: Skewed Arcade Combat Stat Gauges
           LayoutBuilder(
             builder: (context, constraints) {
-              final statsWidgets = [
-                _statusMeter(Icons.favorite, 'HP', '${stats.maxHp}', stats.hpLevel, const Color(0xFF00FFAA)),
-                _statusMeter(Icons.gps_fixed, 'ATK', '${stats.busterDamage}', stats.attack, const Color(0xFFFF6B6B)),
-                _statusMeter(Icons.bolt, 'RAPID', '${(1 / stats.busterCooldown).toStringAsFixed(1)}/s', stats.rapid, const Color(0xFFFFD166)),
-                _statusMeter(Icons.battery_charging_full, 'CHARGE', '${stats.chargeDuration.toStringAsFixed(1)}s', stats.charge, const Color(0xFF00E5FF)),
-                _statusMeter(Icons.directions_run, 'SPEED', '${(stats.moveCooldown * 1000).round()}ms', stats.mobility, const Color(0xFFB388FF)),
+              final meters = [
+                _arcadeStatCell('HP', '${stats.maxHp}', stats.hpLevel, GameColors.emerald),
+                _arcadeStatCell('ATK', '${stats.busterDamage}', stats.attack, GameColors.crimson),
+                _arcadeStatCell('RPD', '${(1 / stats.busterCooldown).toStringAsFixed(1)}/s', stats.rapid, GameColors.gold),
+                _arcadeStatCell('CHG', '${stats.chargeDuration.toStringAsFixed(1)}s', stats.charge, GameColors.cyan),
+                _arcadeStatCell('MOB', '${(stats.moveCooldown * 1000).round()}ms', stats.mobility, GameColors.violet),
               ];
-
-              if (constraints.maxWidth >= 640) {
+              if (constraints.maxWidth >= 620) {
                 return Row(
                   children: [
-                    for (var i = 0; i < statsWidgets.length; i++) ...[
-                      Expanded(child: statsWidgets[i]),
-                      if (i < statsWidgets.length - 1) const SizedBox(width: 10),
+                    for (var i = 0; i < meters.length; i++) ...[
+                      Expanded(child: meters[i]),
+                      if (i < meters.length - 1) const SizedBox(width: 10),
                     ],
                   ],
                 );
@@ -574,109 +541,133 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
               return Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: [
-                  for (final w in statsWidgets) SizedBox(width: 145, child: w),
-                ],
+                children: [for (final m in meters) SizedBox(width: 145, child: m)],
               );
             },
           ),
 
-          // Row 3: Compact Roster Selector Strip (click any character or use ←/→)
-          if (navis.length > 1) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 34,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: navis.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 6),
-                itemBuilder: (context, index) {
-                  final n = navis[index];
-                  final selected = n.id == active.id;
-                  return InkWell(
+          const SizedBox(height: 11),
+
+          // Row 3: Arcade Fighter Select Slots
+          SizedBox(
+            height: 52,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: navis.length + 1,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                if (index == navis.length) {
+                  return MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () {
+                        widget.appState.createNewNavi();
+                        _focusNode.requestFocus();
+                      },
+                      child: ClipPath(
+                        clipper: const ChamferClipper(cutTL: 7, cutBR: 7),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0A1B33),
+                            border: Border.all(color: GameColors.emerald.withValues(alpha: 0.5)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.add, size: 15, color: GameColors.emerald),
+                              const SizedBox(width: 5),
+                              Text('NEW UNIT', style: GameText.mono(10.5, color: GameColors.emerald)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                final n = navis[index];
+                final selected = n.id == active.id;
+                return MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
                     onTap: () {
                       widget.appState.selectActiveNavi(n.id);
                       _focusNode.requestFocus();
                     },
-                    borderRadius: BorderRadius.circular(18),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 140),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? n.glowColor.withValues(alpha: 0.22)
-                            : const Color(0xFF0E1D38),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: selected ? n.glowColor : const Color(0x26FFFFFF),
-                          width: selected ? 1.4 : 1.0,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            n.helmet.icon,
-                            size: 14,
-                            color: selected ? n.glowColor : Colors.white54,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            n.name,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                              color: selected ? Colors.white : Colors.white70,
+                    child: ClipPath(
+                      clipper: const ChamferClipper(cutTL: 8, cutBR: 8),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          gradient: selected
+                              ? LinearGradient(
+                                  colors: [
+                                    n.glowColor.withValues(alpha: 0.28),
+                                    n.primaryColor.withValues(alpha: 0.35),
+                                  ],
+                                )
+                              : null,
+                          color: selected ? null : const Color(0xFF0C1830),
+                          border: Border(
+                            bottom: BorderSide(
+                              color: selected ? n.glowColor : Colors.white12,
+                              width: selected ? 3.0 : 1.0,
+                            ),
+                            top: BorderSide(
+                              color: selected ? n.glowColor.withValues(alpha: 0.6) : Colors.white10,
                             ),
                           ),
-                        ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              (index + 1).toString().padLeft(2, '0'),
+                              style: GameText.mono(
+                                10,
+                                color: selected ? n.glowColor : Colors.white38,
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: n.primaryColor.withValues(alpha: 0.55),
+                                border: Border.all(color: n.glowColor.withValues(alpha: 0.8)),
+                              ),
+                              child: Icon(n.helmet.icon, size: 14, color: n.glowColor),
+                            ),
+                            const SizedBox(width: 8),
+                            Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  n.name.toUpperCase(),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                    fontStyle: FontStyle.italic,
+                                    letterSpacing: 0.6,
+                                    color: selected ? Colors.white : Colors.white70,
+                                  ),
+                                ),
+                                Text(
+                                  '${n.stats.maxHp} HP',
+                                  style: GameText.mono(9, color: selected ? n.glowColor : Colors.white38),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _swatchDot(Color color, {bool glow = false}) {
-    return Container(
-      width: 12,
-      height: 12,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white38, width: 1),
-        boxShadow: glow
-            ? [BoxShadow(color: color.withValues(alpha: 0.65), blurRadius: 6)]
-            : null,
-      ),
-    );
-  }
-
-  Widget _loadoutChip(IconData icon, String label, {Color? accent}) {
-    final c = accent ?? const Color(0xFF80D8FF);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0D1D36),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: c.withValues(alpha: 0.32)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: c),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -684,63 +675,50 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
     );
   }
 
-  Widget _statusMeter(
-    IconData icon,
-    String label,
-    String value,
-    int level,
-    Color color,
-  ) {
+  Widget _specTag(IconData icon, String label, {Color? accent}) {
+    final c = accent ?? const Color(0xFF80D8FF);
+    return ClipPath(
+      clipper: const ChamferClipper(cutTL: 5, cutBR: 5),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0C1A33),
+          border: Border.all(color: c.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: c),
+            const SizedBox(width: 5),
+            Text(
+              label.toUpperCase(),
+              style: GameText.mono(9.8, color: Colors.white),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _arcadeStatCell(String label, String value, int level, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF0C1A32),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0x1EFFFFFF)),
+        color: const Color(0xAA08152A),
+        border: Border(left: BorderSide(color: color, width: 2.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 13, color: color),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
-                  color: Colors.white60,
-                ),
-              ),
+              Text(label, style: GameText.label(9.5, color: Colors.white60)),
               const Spacer(),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                ),
-              ),
+              Text(value, style: GameText.mono(11, color: color)),
             ],
           ),
           const SizedBox(height: 5),
-          Row(
-            children: List.generate(5, (i) {
-              final filled = i < level;
-              return Expanded(
-                child: Container(
-                  height: 5,
-                  margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                  decoration: BoxDecoration(
-                    color: filled ? color : const Color(0xFF1A2A44),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              );
-            }),
-          ),
+          GameSegmentedGauge(filled: level, color: color, height: 6),
         ],
       ),
     );

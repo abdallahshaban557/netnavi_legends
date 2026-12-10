@@ -4,6 +4,7 @@ import 'package:netnavi_legends/models/battle_chips.dart';
 import 'package:netnavi_legends/models/navi_models.dart';
 import 'package:netnavi_legends/screens/battle_screen.dart';
 import 'package:netnavi_legends/state/app_state.dart';
+import 'package:netnavi_legends/widgets/game_ui.dart';
 
 class ArenaLobbyScreen extends StatefulWidget {
   const ArenaLobbyScreen({
@@ -58,64 +59,58 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        // Arena Header Strip
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          color: const Color(0xFF091428),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _sectionPill(0, Icons.emoji_events, 'NETBATTLE LEAGUE'),
-              _sectionPill(1, Icons.people_alt, 'PVP / FRIEND NAVI'),
-              _sectionPill(2, Icons.shopping_bag, 'CHIP TRADER'),
-            ],
-          ),
-        ),
-        Expanded(
-          child: switch (_section) {
-            0 => _buildLeagueView(),
-            1 => _buildPvpView(),
-            _ => _buildChipShopView(),
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _sectionPill(int idx, IconData icon, String label) {
-    final selected = _section == idx;
-    return InkWell(
-      onTap: () => setState(() => _section = idx),
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0x3300E5FF) : const Color(0xFF0E1D38),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? const Color(0xFF00E5FF) : const Color(0x22FFFFFF),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: selected ? const Color(0xFF00E5FF) : Colors.white60),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : Colors.white70,
-              ),
+    return Container(
+      color: GameColors.voidBg,
+      child: Column(
+        children: [
+          // Arcade Mode Selector Bar
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: const BoxDecoration(
+              color: Color(0xFF081326),
+              border: Border(bottom: BorderSide(color: Color(0x3300E5FF))),
             ),
-          ],
-        ),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                GameModeTab(
+                  code: '01',
+                  label: 'League Ladder',
+                  icon: Icons.emoji_events,
+                  selected: _section == 0,
+                  accentColor: GameColors.crimson,
+                  onTap: () => setState(() => _section = 0),
+                ),
+                GameModeTab(
+                  code: '02',
+                  label: 'Versus & DNA',
+                  icon: Icons.people_alt,
+                  selected: _section == 1,
+                  accentColor: GameColors.cyan,
+                  onTap: () => setState(() => _section = 1),
+                ),
+                GameModeTab(
+                  code: '03',
+                  label: 'Chip Trader',
+                  icon: Icons.shopping_bag,
+                  selected: _section == 2,
+                  accentColor: GameColors.gold,
+                  onTap: () => setState(() => _section = 2),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: switch (_section) {
+              0 => _buildLeagueView(),
+              1 => _buildPvpView(),
+              _ => _buildChipShopView(),
+            },
+          ),
+        ],
       ),
     );
   }
@@ -124,103 +119,110 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
+        Text(
           'CYBER-NET ARENA LADDER',
-          style: TextStyle(
-            color: Color(0xFF00E5FF),
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.3,
-          ),
+          style: GameText.display(16, color: GameColors.cyan, glowColor: GameColors.cyan),
         ),
         const SizedBox(height: 4),
         const Text(
-          'Jack into the 3D 6×3 Battle Grid against rival NetNavis. Earn Zenny to unlock Mega & Giga Battle Chips!',
+          'Challenge rival NetNavis on the 6×3 Cyber Grid. Defeat bosses to earn Zenny and unlock Mega & Giga Chips.',
           style: TextStyle(color: Colors.white60, fontSize: 12),
         ),
         const SizedBox(height: 16),
         for (final entry in RivalLeague.rivals)
-          Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0C1A33),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: entry.navi.glowColor.withValues(alpha: 0.45),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: GameHudFrame(
+              accentColor: entry.navi.glowColor,
+              borderAlpha: 0.55,
+              cutTL: 14,
+              cutBR: 14,
+              padding: const EdgeInsets.all(14),
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  entry.navi.primaryColor.withValues(alpha: 0.24),
+                  const Color(0xFF0A162B),
+                ],
               ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: entry.navi.primaryColor.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: entry.navi.glowColor),
+              child: Row(
+                children: [
+                  ClipPath(
+                    clipper: const ChamferClipper(cutTL: 8, cutBR: 8),
+                    child: Container(
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: entry.navi.primaryColor.withValues(alpha: 0.45),
+                        border: Border.all(color: entry.navi.glowColor, width: 1.4),
+                      ),
+                      child: Icon(
+                        entry.navi.exAbility.icon,
+                        color: entry.navi.glowColor,
+                        size: 28,
+                      ),
+                    ),
                   ),
-                  child: Icon(
-                    entry.navi.exAbility.icon,
-                    color: entry.navi.glowColor,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            entry.navi.name,
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: entry.navi.primaryColor.withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'TIER ${entry.tier}',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: entry.navi.glowColor,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              entry.navi.name.toUpperCase(),
+                              style: GameText.display(
+                                16,
+                                color: Colors.white,
+                                glowColor: entry.navi.glowColor,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        entry.tagline,
-                        style: const TextStyle(color: Colors.white70, fontSize: 12),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${entry.navi.stats.maxHp} HP • EX: ${entry.navi.exAbility.label} • Reward: +${entry.rewardZenny} Z',
-                        style: const TextStyle(color: Color(0xFFFFD166), fontSize: 11),
-                      ),
-                    ],
+                            Transform(
+                              transform: Matrix4.skewX(-0.2),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                color: entry.navi.glowColor,
+                                child: Text(
+                                  'TIER 0${entry.tier}',
+                                  style: GameText.mono(10, color: const Color(0xFF040812)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          entry.tagline,
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${entry.navi.stats.maxHp} HP  //  EX: ${entry.navi.exAbility.label.toUpperCase()}  //  +${entry.rewardZenny} Z',
+                          style: GameText.mono(10.5, color: GameColors.gold),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                FilledButton.icon(
-                  onPressed: () => _launchBattle(
-                    opponent: entry.navi,
-                    isLocalPvp: false,
-                    aiDifficulty: entry.tier,
-                    rewardZenny: entry.rewardZenny,
+                  const SizedBox(width: 12),
+                  GameActionButton(
+                    label: 'Jack In',
+                    icon: Icons.flash_on,
+                    accentColor: GameColors.crimson,
+                    filled: true,
+                    compact: true,
+                    onPressed: () => _launchBattle(
+                      opponent: entry.navi,
+                      isLocalPvp: false,
+                      aiDifficulty: entry.tier,
+                      rewardZenny: entry.rewardZenny,
+                    ),
                   ),
-                  icon: const Icon(Icons.flash_on, size: 16),
-                  label: const Text('JACK IN'),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
       ],

@@ -4,6 +4,7 @@ import 'package:netnavi_legends/models/assistant_models.dart';
 import 'package:netnavi_legends/models/battle_chips.dart';
 import 'package:netnavi_legends/models/navi_models.dart';
 import 'package:netnavi_legends/state/app_state.dart';
+import 'package:netnavi_legends/widgets/game_ui.dart';
 import 'package:netnavi_legends/widgets/navi_stage_view.dart';
 
 class NaviLabScreen extends StatefulWidget {
@@ -329,70 +330,60 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
   }
 
   Widget _buildEditorPanel(NetNaviProfile navi) {
-    return Column(
-      children: [
-        // Sub-tab bar
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          color: const Color(0xFF091428),
-          child: Row(
-            children: [
-              _tabPill(0, Icons.palette, '3D LOOK'),
-              const SizedBox(width: 8),
-              _tabPill(1, Icons.tune, 'ABILITIES'),
-              const SizedBox(width: 8),
-              _tabPill(2, Icons.style, 'CHIP FOLDER (${navi.chipFolder.length}/12)'),
-              const Spacer(),
-              if (widget.appState.navis.length > 1)
-                IconButton(
-                  tooltip: 'Delete this Navi',
-                  icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 19),
-                  onPressed: () => widget.appState.deleteNavi(navi.id),
-                ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: switch (_tabIndex) {
-            0 => _buildLookTab(navi),
-            1 => _buildAbilitiesTab(navi),
-            _ => _buildFolderTab(navi),
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _tabPill(int index, IconData icon, String label) {
-    final selected = _tabIndex == index;
-    return InkWell(
-      onTap: () => setState(() => _tabIndex = index),
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0x3300E5FF) : const Color(0xFF0E1D38),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? const Color(0xFF00E5FF) : const Color(0x22FFFFFF),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: selected ? const Color(0xFF00E5FF) : Colors.white60),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.7,
-                color: selected ? Colors.white : Colors.white70,
-              ),
+    return Container(
+      color: const Color(0xFF060E1E),
+      child: Column(
+        children: [
+          // Hangar Mode Tabs
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: const BoxDecoration(
+              color: Color(0xFF081326),
+              border: Border(bottom: BorderSide(color: Color(0x3300E5FF))),
             ),
-          ],
-        ),
+            child: Row(
+              children: [
+                GameModeTab(
+                  code: '01',
+                  label: '3D Armor',
+                  icon: Icons.palette,
+                  selected: _tabIndex == 0,
+                  onTap: () => setState(() => _tabIndex = 0),
+                ),
+                const SizedBox(width: 8),
+                GameModeTab(
+                  code: '02',
+                  label: 'Abilities',
+                  icon: Icons.tune,
+                  selected: _tabIndex == 1,
+                  onTap: () => setState(() => _tabIndex = 1),
+                ),
+                const SizedBox(width: 8),
+                GameModeTab(
+                  code: '03',
+                  label: 'Deck (${navi.chipFolder.length}/12)',
+                  icon: Icons.style,
+                  selected: _tabIndex == 2,
+                  onTap: () => setState(() => _tabIndex = 2),
+                ),
+                const Spacer(),
+                if (widget.appState.navis.length > 1)
+                  IconButton(
+                    tooltip: 'Delete this Navi',
+                    icon: const Icon(Icons.delete_outline, color: GameColors.crimson, size: 19),
+                    onPressed: () => widget.appState.deleteNavi(navi.id),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: switch (_tabIndex) {
+              0 => _buildLookTab(navi),
+              1 => _buildAbilitiesTab(navi),
+              _ => _buildFolderTab(navi),
+            },
+          ),
+        ],
       ),
     );
   }
@@ -595,18 +586,18 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
     required String subtitle,
     required Widget child,
   }) {
-    return Container(
+    return GameHudFrame(
+      accentColor: GameColors.cyan,
+      borderAlpha: 0.34,
+      cutTL: 12,
+      cutBR: 12,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A162B),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0x2A00E5FF)),
-      ),
+      backgroundColor: const Color(0xFF091529),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _sectionHeader(title, subtitle, icon: icon),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           child,
         ],
       ),
@@ -654,69 +645,91 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0x2800E5FF) : const Color(0xFF0E1D38),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? const Color(0xFF00E5FF) : const Color(0x22FFFFFF),
-            width: isSelected ? 1.4 : 1.0,
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: isSelected ? const Color(0x3300E5FF) : const Color(0xFF15294D),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(
-                icon,
-                size: 18,
-                color: isSelected ? const Color(0xFF00E5FF) : Colors.white70,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: ClipPath(
+          clipper: const ChamferClipper(cutTL: 8, cutBR: 8),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(
+              gradient: isSelected
+                  ? const LinearGradient(
+                      colors: [Color(0x3800E5FF), Color(0x180066AA)],
+                    )
+                  : null,
+              color: isSelected ? null : const Color(0xFF0E1D38),
+              border: Border(
+                left: BorderSide(
+                  color: isSelected ? GameColors.cyan : Colors.white12,
+                  width: isSelected ? 3.0 : 1.0,
+                ),
+                top: BorderSide(
+                  color: isSelected ? const Color(0x8800E5FF) : const Color(0x1AFFFFFF),
+                ),
+                right: BorderSide(
+                  color: isSelected ? const Color(0x8800E5FF) : const Color(0x1AFFFFFF),
+                ),
+                bottom: BorderSide(
+                  color: isSelected ? const Color(0x8800E5FF) : const Color(0x1AFFFFFF),
+                ),
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.9),
+            child: Row(
+              children: [
+                ClipPath(
+                  clipper: const ChamferClipper(cutTL: 5, cutBR: 5),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    color: isSelected ? const Color(0x3800E5FF) : const Color(0xFF15294D),
+                    child: Icon(
+                      icon,
+                      size: 18,
+                      color: isSelected ? GameColors.cyan : Colors.white70,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10,
-                      height: 1.2,
-                      color: isSelected ? const Color(0xFFB3E5FC) : Colors.white54,
-                    ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w900,
+                          fontStyle: FontStyle.italic,
+                          letterSpacing: 0.6,
+                          color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.9),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          height: 1.2,
+                          color: isSelected ? const Color(0xFFB3E5FC) : Colors.white54,
+                        ),
+                      ),
+                    ],
                   ),
+                ),
+                if (isSelected) ...[
+                  const SizedBox(width: 4),
+                  const Icon(Icons.bolt, size: 16, color: GameColors.emerald),
                 ],
-              ),
+              ],
             ),
-            if (isSelected) ...[
-              const SizedBox(width: 4),
-              const Icon(Icons.check_circle, size: 16, color: Color(0xFF00FFAA)),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -978,41 +991,29 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Container(
+      child: GameHudFrame(
+        accentColor: GameColors.cyan,
+        borderAlpha: 0.30,
+        cutTL: 8,
+        cutBR: 8,
+        showCornerBrackets: false,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: const Color(0xFF0D1B33),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0x2200E5FF)),
-        ),
+        backgroundColor: const Color(0xFF0B1830),
         child: Row(
           children: [
             SizedBox(
-              width: 112,
+              width: 118,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                  Text(detail, style: const TextStyle(color: Color(0xFF80D8FF), fontSize: 10)),
+                  Text(label.toUpperCase(), style: GameText.display(11.5, letterSpacing: 0.8)),
+                  const SizedBox(height: 2),
+                  Text(detail, style: GameText.mono(10, color: const Color(0xFF80D8FF))),
                 ],
               ),
             ),
             Expanded(
-              child: Row(
-                children: List.generate(5, (i) {
-                  final filled = i < value;
-                  return Expanded(
-                    child: Container(
-                      height: 10,
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      decoration: BoxDecoration(
-                        color: filled ? const Color(0xFF00E5FF) : const Color(0xFF1A2A44),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  );
-                }),
-              ),
+              child: GameSegmentedGauge(filled: value, color: GameColors.cyan, height: 10),
             ),
             const SizedBox(width: 8),
             IconButton(
@@ -1196,15 +1197,17 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (icon != null) ...[
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: const Color(0x2200E5FF),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0x4400E5FF)),
+            ClipPath(
+              clipper: const ChamferClipper(cutTL: 6, cutBR: 6),
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: const Color(0x2800E5FF),
+                  border: Border.all(color: const Color(0x6600E5FF)),
+                ),
+                child: Icon(icon, size: 15, color: GameColors.cyan),
               ),
-              child: Icon(icon, size: 16, color: const Color(0xFF00E5FF)),
             ),
             const SizedBox(width: 10),
           ],
@@ -1214,12 +1217,7 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: Color(0xFF00E5FF),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                  ),
+                  style: GameText.display(12.5, color: GameColors.cyan, letterSpacing: 1.3),
                 ),
                 if (subtitle.isNotEmpty)
                   Text(

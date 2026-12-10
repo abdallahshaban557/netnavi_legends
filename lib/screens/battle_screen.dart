@@ -7,6 +7,7 @@ import 'package:netnavi_legends/battle/battle_engine.dart';
 import 'package:netnavi_legends/models/battle_chips.dart';
 import 'package:netnavi_legends/models/navi_models.dart';
 import 'package:netnavi_legends/scene/cyber_arena_builder.dart';
+import 'package:netnavi_legends/widgets/game_ui.dart';
 
 class BattleResult {
   const BattleResult({
@@ -422,20 +423,20 @@ class _BattleScreenState extends State<BattleScreen> {
   Widget _fighterHudCard(FighterState f, {required bool alignRight}) {
     final hpRatio = (f.hp / f.maxHp).clamp(0.0, 1.0);
     final hpColor = hpRatio > 0.45
-        ? const Color(0xFF00E676)
-        : (hpRatio > 0.22 ? Colors.amberAccent : const Color(0xFFFF3D57));
+        ? GameColors.emerald
+        : (hpRatio > 0.22 ? GameColors.gold : GameColors.crimson);
+    final sideAccent = alignRight ? GameColors.crimson : GameColors.cyan;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xCC071326),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: (alignRight ? const Color(0xFFFF2E63) : const Color(0xFF00E5FF))
-              .withValues(alpha: 0.7),
-          width: 1.4,
-        ),
-      ),
+    return GameHudFrame(
+      accentColor: sideAccent,
+      borderAlpha: 0.72,
+      cutTL: alignRight ? 0 : 12,
+      cutTR: alignRight ? 12 : 0,
+      cutBR: alignRight ? 0 : 12,
+      cutBL: alignRight ? 12 : 0,
+      showCornerBrackets: false,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      backgroundColor: const Color(0xD8071326),
       child: Column(
         crossAxisAlignment:
             alignRight ? CrossAxisAlignment.end : CrossAxisAlignment.start,
@@ -445,79 +446,58 @@ class _BattleScreenState extends State<BattleScreen> {
                 alignRight ? MainAxisAlignment.end : MainAxisAlignment.start,
             children: [
               if (!alignRight) ...[
-                Icon(Icons.smart_toy, size: 14, color: f.profile.glowColor),
-                const SizedBox(width: 5),
+                Icon(f.profile.helmet.icon, size: 15, color: f.profile.glowColor),
+                const SizedBox(width: 6),
               ],
               Flexible(
                 child: Text(
-                  f.profile.name,
+                  f.profile.name.toUpperCase(),
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                    color: Colors.white,
-                  ),
+                  style: GameText.display(13.5, color: Colors.white, glowColor: sideAccent),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 '${f.hp}/${f.maxHp}',
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontWeight: FontWeight.w900,
-                  fontSize: 14,
-                  color: hpColor,
-                ),
+                style: GameText.mono(14, color: hpColor),
               ),
               if (alignRight) ...[
-                const SizedBox(width: 5),
-                Icon(Icons.smart_toy, size: 14, color: f.profile.glowColor),
+                const SizedBox(width: 6),
+                Icon(f.profile.helmet.icon, size: 15, color: f.profile.glowColor),
               ],
             ],
           ),
-          const SizedBox(height: 5),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: hpRatio,
-              minHeight: 8,
-              color: hpColor,
-              backgroundColor: const Color(0xFF14223B),
-            ),
+          const SizedBox(height: 6),
+          GameSkewBar(
+            value: hpRatio,
+            color: hpColor,
+            height: 10,
+            reverseFill: alignRight,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 5),
           Row(
             mainAxisAlignment:
                 alignRight ? MainAxisAlignment.end : MainAxisAlignment.start,
             children: [
               Text(
                 'EX ${(f.exGauge * 100).round()}%',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: f.exGauge >= 1.0 ? const Color(0xFFFFEA00) : Colors.white60,
+                style: GameText.mono(
+                  10,
+                  color: f.exGauge >= 1.0 ? GameColors.gold : Colors.white60,
                 ),
               ),
               if (f.barrierHp > 0) ...[
                 const SizedBox(width: 8),
                 Text(
                   'SHIELD ${f.barrierHp}',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF00E5FF),
-                  ),
+                  style: GameText.mono(10, color: GameColors.cyan),
                 ),
               ],
               if (f.stunTimer > 0) ...[
                 const SizedBox(width: 8),
-                const Text(
+                Text(
                   'STUNNED',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFFFFEA00),
-                  ),
+                  style: GameText.mono(10, color: GameColors.gold),
                 ),
               ],
             ],
@@ -529,66 +509,55 @@ class _BattleScreenState extends State<BattleScreen> {
 
   Widget _buildCustomGaugeWidget(NetBattleEngine engine) {
     final ready = engine.isCustomReady;
+    final accent = ready ? GameColors.emerald : GameColors.cyan;
     return GestureDetector(
       onTap: ready ? _openCustomSelect : null,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: 155,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: ready ? const Color(0xDD004D40) : const Color(0xCC071326),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: ready ? const Color(0xFF00FFAA) : const Color(0x5500E5FF),
-            width: ready ? 2.0 : 1.2,
-          ),
-          boxShadow: ready
-              ? [const BoxShadow(color: Color(0x6600FFAA), blurRadius: 16)]
-              : null,
-        ),
-        child: Column(
-          children: [
-            Text(
-              ready ? 'CUSTOM READY! [TAB]' : 'CUSTOM GAUGE',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.7,
-                color: ready ? const Color(0xFF00FFAA) : const Color(0xFF80D8FF),
+      child: SizedBox(
+        width: 162,
+        child: GameHudFrame(
+          accentColor: accent,
+          borderAlpha: ready ? 0.95 : 0.55,
+          strokeWidth: ready ? 1.8 : 1.2,
+          cutTL: 10,
+          cutTR: 10,
+          cutBR: 10,
+          cutBL: 10,
+          showCornerBrackets: false,
+          glowShadow: ready,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          backgroundColor: ready ? const Color(0xDD04382B) : const Color(0xD8071326),
+          child: Column(
+            children: [
+              Text(
+                ready ? 'CUSTOM READY! [TAB]' : 'CUSTOM GAUGE',
+                style: GameText.mono(9.8, color: accent),
               ),
-            ),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
+              const SizedBox(height: 6),
+              GameSkewBar(
                 value: engine.customGauge,
-                minHeight: 8,
-                color: ready ? const Color(0xFF00FFAA) : const Color(0xFF00E5FF),
-                backgroundColor: const Color(0xFF14223B),
+                color: accent,
+                height: 8,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildBanner(String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xCC051329),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x8800E5FF)),
-      ),
+    return GameHudFrame(
+      accentColor: GameColors.cyan,
+      borderAlpha: 0.85,
+      cutTL: 10,
+      cutBR: 10,
+      showCornerBrackets: false,
+      glowShadow: true,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+      backgroundColor: const Color(0xDE051329),
       child: Text(
         text,
-        style: const TextStyle(
-          color: Color(0xFF80F8FF),
-          fontWeight: FontWeight.w900,
-          fontSize: 12,
-          letterSpacing: 1.4,
-        ),
+        style: GameText.display(13.5, color: const Color(0xFF9BF8FF), glowColor: GameColors.cyan),
       ),
     );
   }
@@ -1004,66 +973,75 @@ class _BattleScreenState extends State<BattleScreen> {
     return Container(
       color: const Color(0xBB030A18),
       alignment: Alignment.center,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
-        margin: const EdgeInsets.all(20),
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: const Color(0xFF0A172E),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: won ? const Color(0xFF00FFAA) : const Color(0xFFFF3D57),
-            width: 2,
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              won ? Icons.emoji_events : Icons.shield_outlined,
-              size: 48,
-              color: won ? const Color(0xFFFFD166) : const Color(0xFFFF5252),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              widget.isLocalPvp
-                  ? (won
-                      ? '${widget.player1.name} WINS!'
-                      : '${widget.player2.name} WINS!')
-                  : (won ? 'ENEMY DELETED!' : 'NAVI DELETED'),
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 1.4,
-                color: won ? const Color(0xFF00FFAA) : const Color(0xFFFF5252),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              won
-                  ? 'Victory! Earned +$zenny Zenny for your PET!'
-                  : 'Good fight! Earned +$zenny Zenny battle data.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: GameHudFrame(
+            accentColor: won ? GameColors.emerald : GameColors.crimson,
+            borderAlpha: 0.9,
+            strokeWidth: 2.0,
+            cutTL: 18,
+            cutBR: 18,
+            glowShadow: true,
+            padding: const EdgeInsets.all(26),
+            backgroundColor: const Color(0xEE081428),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                OutlinedButton.icon(
-                  onPressed: _rematch,
-                  icon: const Icon(Icons.replay),
-                  label: const Text('Rematch'),
+                Icon(
+                  won ? Icons.emoji_events : Icons.shield_outlined,
+                  size: 52,
+                  color: won ? GameColors.gold : GameColors.crimson,
                 ),
-                const SizedBox(width: 12),
-                FilledButton.icon(
-                  onPressed: _finishAndExit,
-                  icon: const Icon(Icons.check),
-                  label: const Text('Return to Character Selection'),
+                const SizedBox(height: 12),
+                Text(
+                  widget.isLocalPvp
+                      ? (won
+                          ? '${widget.player1.name.toUpperCase()} WINS!'
+                          : '${widget.player2.name.toUpperCase()} WINS!')
+                      : (won ? 'ENEMY DELETED!' : 'NAVI DELETED'),
+                  style: GameText.display(
+                    26,
+                    color: won ? GameColors.emerald : GameColors.crimson,
+                    glowColor: won ? GameColors.emerald : GameColors.crimson,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  won
+                      ? 'Victory! Earned +$zenny Zenny combat reward.'
+                      : 'Good fight! Earned +$zenny Zenny battle data.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                const SizedBox(height: 22),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    GameActionButton(
+                      label: 'Rematch',
+                      icon: Icons.replay,
+                      accentColor: GameColors.cyan,
+                      filled: false,
+                      compact: true,
+                      onPressed: _rematch,
+                    ),
+                    GameActionButton(
+                      label: 'Return to Character Selection',
+                      icon: Icons.check,
+                      accentColor: won ? GameColors.emerald : GameColors.crimson,
+                      filled: true,
+                      compact: true,
+                      onPressed: _finishAndExit,
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
