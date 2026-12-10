@@ -248,7 +248,7 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
             profile: navi,
             emote: _previewEmote,
             emoteVersion: _emoteVersion,
-            autoRotate: true,
+            autoRotate: false,
             interactive: true,
             cameraDistance: 3.15,
           ),
@@ -286,87 +286,44 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
               ),
             ),
           ),
-          // Bottom Emote & Share Bar
+          // Bottom Share & Import Bar
           Positioned(
-            left: 12,
             right: 12,
             bottom: 12,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
                 color: const Color(0xCC071326),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: const Color(0x4400E5FF)),
               ),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _miniEmoteBtn(Icons.waving_hand, 'Wave', NaviEmote.wave),
-                      const SizedBox(width: 6),
-                      _miniEmoteBtn(Icons.bolt, 'Charge', NaviEmote.charge),
-                      const SizedBox(width: 6),
-                      _miniEmoteBtn(Icons.radar, 'Scan', NaviEmote.scan),
-                      const SizedBox(width: 6),
-                      _miniEmoteBtn(Icons.auto_awesome, 'Sync', NaviEmote.focusSync),
-                    ],
+                  OutlinedButton.icon(
+                    onPressed: () => _showShareDialog(navi),
+                    icon: const Icon(Icons.share, size: 14),
+                    label: const Text('Share DNA', style: TextStyle(fontSize: 11)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                    ),
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () => _showShareDialog(navi),
-                        icon: const Icon(Icons.share, size: 14),
-                        label: const Text('Share DNA', style: TextStyle(fontSize: 11)),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          minimumSize: Size.zero,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      OutlinedButton.icon(
-                        onPressed: _showImportDialog,
-                        icon: const Icon(Icons.download, size: 14),
-                        label: const Text('Import', style: TextStyle(fontSize: 11)),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          minimumSize: Size.zero,
-                        ),
-                      ),
-                    ],
+                  const SizedBox(width: 6),
+                  OutlinedButton.icon(
+                    onPressed: _showImportDialog,
+                    icon: const Icon(Icons.download, size: 14),
+                    label: const Text('Import', style: TextStyle(fontSize: 11)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                    ),
                   ),
                 ],
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _miniEmoteBtn(IconData icon, String tip, NaviEmote emote) {
-    final active = _previewEmote == emote;
-    return Tooltip(
-      message: tip,
-      child: InkWell(
-        onTap: () => _triggerPreview(emote),
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.all(7),
-          decoration: BoxDecoration(
-            color: active ? const Color(0x4400E5FF) : const Color(0xFF0E1F3A),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: active ? const Color(0xFF00E5FF) : const Color(0x33FFFFFF),
-            ),
-          ),
-          child: Icon(icon, size: 16, color: const Color(0xFF00E5FF)),
-        ),
       ),
     );
   }
@@ -444,168 +401,413 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Identity Row
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _nameController,
-                decoration: const InputDecoration(
-                  labelText: 'NetNavi Name',
-                  prefixIcon: Icon(Icons.smart_toy_outlined, size: 18),
-                  isDense: true,
+        // Identity Card
+        _lookSectionCard(
+          icon: Icons.badge_outlined,
+          title: 'NAVI IDENTITY',
+          subtitle: 'Set your NetNavi designation and Operator callsign',
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'NetNavi Name',
+                    prefixIcon: Icon(Icons.smart_toy_outlined, size: 18),
+                    isDense: true,
+                  ),
+                  onChanged: (v) {
+                    if (v.trim().isNotEmpty) {
+                      widget.appState.updateActiveNavi(navi.copyWith(name: v.trim()));
+                    }
+                  },
                 ),
-                onChanged: (v) {
-                  if (v.trim().isNotEmpty) {
-                    widget.appState.updateActiveNavi(navi.copyWith(name: v.trim()));
-                  }
-                },
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: _opController,
-                decoration: const InputDecoration(
-                  labelText: 'Operator Name',
-                  prefixIcon: Icon(Icons.person_outline, size: 18),
-                  isDense: true,
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _opController,
+                  decoration: const InputDecoration(
+                    labelText: 'Operator Name',
+                    prefixIcon: Icon(Icons.person_outline, size: 18),
+                    isDense: true,
+                  ),
+                  onChanged: (v) {
+                    if (v.trim().isNotEmpty) {
+                      widget.appState.updateActiveNavi(navi.copyWith(operatorName: v.trim()));
+                    }
+                  },
                 ),
-                onChanged: (v) {
-                  if (v.trim().isNotEmpty) {
-                    widget.appState.updateActiveNavi(navi.copyWith(operatorName: v.trim()));
-                  }
-                },
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
 
         // Helmet Style
-        _sectionHeader('HELMET & CREST', navi.helmet.description),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final h in HelmetStyle.values)
-              ChoiceChip(
-                selected: navi.helmet == h,
-                label: Text(h.label),
-                onSelected: (_) =>
-                    widget.appState.updateActiveNavi(navi.copyWith(helmet: h)),
-              ),
-          ],
+        _lookSectionCard(
+          icon: Icons.engineering,
+          title: 'HELMET & CREST',
+          subtitle: 'Choose head silhouette, visor shape, and crest emitters',
+          child: _buildLookOptionGrid<HelmetStyle>(
+            items: HelmetStyle.values,
+            selected: navi.helmet,
+            iconOf: (h) => h.icon,
+            labelOf: (h) => h.label,
+            descriptionOf: (h) => h.description,
+            onSelect: (h) =>
+                widget.appState.updateActiveNavi(navi.copyWith(helmet: h)),
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
 
         // Chassis Build
-        _sectionHeader('CHASSIS FRAME', navi.chassis.description),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final c in ChassisStyle.values)
-              ChoiceChip(
-                selected: navi.chassis == c,
-                label: Text(c.label),
-                onSelected: (_) =>
-                    widget.appState.updateActiveNavi(navi.copyWith(chassis: c)),
-              ),
-          ],
+        _lookSectionCard(
+          icon: Icons.accessibility_new,
+          title: 'CHASSIS FRAME',
+          subtitle: 'Select body armor proportions and chest core build',
+          child: _buildLookOptionGrid<ChassisStyle>(
+            items: ChassisStyle.values,
+            selected: navi.chassis,
+            iconOf: (c) => c.icon,
+            labelOf: (c) => c.label,
+            descriptionOf: (c) => c.description,
+            onSelect: (c) =>
+                widget.appState.updateActiveNavi(navi.copyWith(chassis: c)),
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
 
         // Weapon Rig
-        _sectionHeader('ARM WEAPON RIG', navi.weapon.description),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final w in WeaponStyle.values)
-              ChoiceChip(
-                selected: navi.weapon == w,
-                label: Text(w.label),
-                onSelected: (_) {
-                  widget.appState.updateActiveNavi(navi.copyWith(weapon: w));
-                  _triggerPreview(NaviEmote.charge);
-                },
-              ),
-          ],
+        _lookSectionCard(
+          icon: Icons.bolt,
+          title: 'ARM WEAPON RIG',
+          subtitle: 'Equip your primary forearm combat attachment',
+          child: _buildLookOptionGrid<WeaponStyle>(
+            items: WeaponStyle.values,
+            selected: navi.weapon,
+            iconOf: (w) => w.icon,
+            labelOf: (w) => w.label,
+            descriptionOf: (w) => w.description,
+            onSelect: (w) =>
+                widget.appState.updateActiveNavi(navi.copyWith(weapon: w)),
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
 
         // Back Module
-        _sectionHeader('BACK MODULE', navi.backModule.description),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final b in BackModuleStyle.values)
-              ChoiceChip(
-                selected: navi.backModule == b,
-                label: Text(b.label),
-                onSelected: (_) =>
-                    widget.appState.updateActiveNavi(navi.copyWith(backModule: b)),
-              ),
-          ],
+        _lookSectionCard(
+          icon: Icons.rocket_launch,
+          title: 'BACK MODULE',
+          subtitle: 'Attach thrusters, hard-light wings, halo, or mantle',
+          child: _buildLookOptionGrid<BackModuleStyle>(
+            items: BackModuleStyle.values,
+            selected: navi.backModule,
+            iconOf: (b) => b.icon,
+            labelOf: (b) => b.label,
+            descriptionOf: (b) => b.description,
+            onSelect: (b) =>
+                widget.appState.updateActiveNavi(navi.copyWith(backModule: b)),
+          ),
         ),
-        const SizedBox(height: 20),
-
-        // Color Palettes
-        _sectionHeader('PRIMARY ARMOR COLOR', ''),
-        _colorRow(_armorSwatches, navi.primaryColorValue, (v) {
-          widget.appState.updateActiveNavi(navi.copyWith(primaryColorValue: v));
-        }),
         const SizedBox(height: 14),
-        _sectionHeader('SECONDARY TRIM COLOR', ''),
-        _colorRow(_trimSwatches, navi.secondaryColorValue, (v) {
-          widget.appState.updateActiveNavi(navi.copyWith(secondaryColorValue: v));
-        }),
-        const SizedBox(height: 14),
-        _sectionHeader('CORE / VISOR HDR GLOW', ''),
-        _colorRow(_glowSwatches, navi.glowColorValue, (v) {
-          widget.appState.updateActiveNavi(navi.copyWith(glowColorValue: v));
-        }),
-        const SizedBox(height: 18),
 
-        // PBR Finish sliders
-        _sectionHeader('ARMOR PBR SURFACE FINISH', 'Live Metallic & Roughness shaders'),
-        Row(
-          children: [
-            const SizedBox(width: 78, child: Text('Metallic', style: TextStyle(fontSize: 12))),
-            Expanded(
-              child: Slider(
+        // Color Palettes Card
+        _lookSectionCard(
+          icon: Icons.palette,
+          title: 'COLORS & HDR GLOW',
+          subtitle: 'Customize armor plates, trim accents, and emissive core',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _colorSubSection(
+                icon: Icons.format_color_fill,
+                label: 'Primary Armor',
+                hint: 'Main body & chest plates',
+                swatches: _armorSwatches,
+                selected: navi.primaryColorValue,
+                onPick: (v) => widget.appState
+                    .updateActiveNavi(navi.copyWith(primaryColorValue: v)),
+              ),
+              const SizedBox(height: 14),
+              _colorSubSection(
+                icon: Icons.brush,
+                label: 'Secondary Trim',
+                hint: 'Joints & accent framing',
+                swatches: _trimSwatches,
+                selected: navi.secondaryColorValue,
+                onPick: (v) => widget.appState
+                    .updateActiveNavi(navi.copyWith(secondaryColorValue: v)),
+              ),
+              const SizedBox(height: 14),
+              _colorSubSection(
+                icon: Icons.flare,
+                label: 'Core / Visor HDR Glow',
+                hint: 'Visor lens & energy emitters',
+                swatches: _glowSwatches,
+                selected: navi.glowColorValue,
+                onPick: (v) => widget.appState
+                    .updateActiveNavi(navi.copyWith(glowColorValue: v)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // PBR Finish Sliders Card
+        _lookSectionCard(
+          icon: Icons.auto_awesome,
+          title: 'ARMOR PBR SURFACE FINISH',
+          subtitle: 'Live Metallic & Roughness shader controls',
+          child: Column(
+            children: [
+              _pbrSliderRow(
+                icon: Icons.diamond_outlined,
+                label: 'Metallic',
+                hint: 'Matte to chrome',
                 value: navi.metallic,
                 min: 0.0,
                 max: 1.0,
                 onChanged: (v) =>
                     widget.appState.updateActiveNavi(navi.copyWith(metallic: v)),
               ),
-            ),
-            SizedBox(
-              width: 38,
-              child: Text('${(navi.metallic * 100).round()}%', style: const TextStyle(fontSize: 11)),
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            const SizedBox(width: 78, child: Text('Roughness', style: TextStyle(fontSize: 12))),
-            Expanded(
-              child: Slider(
+              const SizedBox(height: 6),
+              _pbrSliderRow(
+                icon: Icons.texture,
+                label: 'Roughness',
+                hint: 'Glossy to brushed',
                 value: navi.roughness,
                 min: 0.1,
                 max: 0.9,
                 onChanged: (v) =>
                     widget.appState.updateActiveNavi(navi.copyWith(roughness: v)),
               ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _lookSectionCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Widget child,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A162B),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0x2A00E5FF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeader(title, subtitle, icon: icon),
+          const SizedBox(height: 4),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLookOptionGrid<T>({
+    required List<T> items,
+    required T selected,
+    required IconData Function(T) iconOf,
+    required String Function(T) labelOf,
+    required String Function(T) descriptionOf,
+    required ValueChanged<T> onSelect,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = constraints.maxWidth >= 300 ? 2 : 1;
+        const spacing = 8.0;
+        final tileWidth = (constraints.maxWidth - spacing * (cols - 1)) / cols;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final item in items)
+              SizedBox(
+                width: tileWidth,
+                child: _lookOptionTile(
+                  icon: iconOf(item),
+                  label: labelOf(item),
+                  description: descriptionOf(item),
+                  isSelected: item == selected,
+                  onTap: () => onSelect(item),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _lookOptionTile({
+    required IconData icon,
+    required String label,
+    required String description,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0x2800E5FF) : const Color(0xFF0E1D38),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? const Color(0xFF00E5FF) : const Color(0x22FFFFFF),
+            width: isSelected ? 1.4 : 1.0,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: isSelected ? const Color(0x3300E5FF) : const Color(0xFF15294D),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: isSelected ? const Color(0xFF00E5FF) : Colors.white70,
+              ),
             ),
-            SizedBox(
-              width: 38,
-              child: Text('${(navi.roughness * 100).round()}%', style: const TextStyle(fontSize: 11)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.9),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      height: 1.2,
+                      color: isSelected ? const Color(0xFFB3E5FC) : Colors.white54,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (isSelected) ...[
+              const SizedBox(width: 4),
+              const Icon(Icons.check_circle, size: 16, color: Color(0xFF00FFAA)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _colorSubSection({
+    required IconData icon,
+    required String label,
+    required String hint,
+    required List<int> swatches,
+    required int selected,
+    required ValueChanged<int> onPick,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 15, color: const Color(0xFF80D8FF)),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                hint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10.5, color: Colors.white54),
+              ),
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        _colorRow(swatches, selected, onPick),
+      ],
+    );
+  }
+
+  Widget _pbrSliderRow({
+    required IconData icon,
+    required String label,
+    required String hint,
+    required double value,
+    required double min,
+    required double max,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: const Color(0xFF15294D),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 16, color: const Color(0xFF00E5FF)),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 96,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              Text(hint, style: const TextStyle(fontSize: 10, color: Colors.white54)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Slider(
+            value: value,
+            min: min,
+            max: max,
+            onChanged: onChanged,
+          ),
+        ),
+        SizedBox(
+          width: 38,
+          child: Text(
+            '${(value * 100).round()}%',
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     );
@@ -621,19 +823,28 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
             onTap: () => onPick(value),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 140),
-              width: 30,
-              height: 30,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
                 color: Color(value),
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: selected == value ? Colors.white : Colors.white24,
-                  width: selected == value ? 3 : 1,
+                  width: selected == value ? 2.5 : 1,
                 ),
                 boxShadow: selected == value
                     ? [BoxShadow(color: Color(value).withValues(alpha: 0.7), blurRadius: 10)]
                     : null,
               ),
+              child: selected == value
+                  ? Icon(
+                      Icons.check,
+                      size: 16,
+                      color: Color(value).computeLuminance() > 0.5
+                          ? Colors.black87
+                          : Colors.white,
+                    )
+                  : null,
             ),
           ),
       ],
@@ -683,7 +894,6 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
             child: InkWell(
               onTap: () {
                 widget.appState.updateActiveNavi(navi.copyWith(exAbility: ex));
-                _triggerPreview(NaviEmote.charge);
               },
               borderRadius: BorderRadius.circular(12),
               child: Container(
@@ -1006,26 +1216,46 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
     );
   }
 
-  Widget _sectionHeader(String title, String subtitle) {
+  Widget _sectionHeader(String title, String subtitle, {IconData? icon}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: Color(0xFF00E5FF),
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.2,
+          if (icon != null) ...[
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: const Color(0x2200E5FF),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0x4400E5FF)),
+              ),
+              child: Icon(icon, size: 16, color: const Color(0xFF00E5FF)),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Color(0xFF00E5FF),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                if (subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    style: const TextStyle(color: Colors.white60, fontSize: 11),
+                  ),
+              ],
             ),
           ),
-          if (subtitle.isNotEmpty)
-            Text(
-              subtitle,
-              style: const TextStyle(color: Colors.white60, fontSize: 11),
-            ),
         ],
       ),
     );

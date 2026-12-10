@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:netnavi_legends/screens/arena_lobby_screen.dart';
-import 'package:netnavi_legends/screens/assistant_screen.dart';
 import 'package:netnavi_legends/screens/navi_lab_screen.dart';
 import 'package:netnavi_legends/state/app_state.dart';
 
@@ -110,13 +109,14 @@ class PetHomeShell extends StatefulWidget {
 }
 
 class _PetHomeShellState extends State<PetHomeShell> {
-  // 0 = PET Assistant, 1 = Navi Lab (3D Creator), 2 = NetBattle Arena
+  // 0 = Navi Lab (3D Creator), 1 = NetBattle Arena
   int _navIndex = 0;
 
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
     final navi = state.activeNavi;
+    final safeIndex = _navIndex.clamp(0, 1);
 
     return Scaffold(
       appBar: AppBar(
@@ -178,26 +178,16 @@ class _PetHomeShellState extends State<PetHomeShell> {
         ],
       ),
       // Only mount the active tab so only ONE 3D flutter_scene SceneView owns GPU targets at a time!
-      body: switch (_navIndex) {
-        0 => AssistantScreen(
-            appState: state,
-            onJumpToArena: () => setState(() => _navIndex = 2),
-            onJumpToLab: () => setState(() => _navIndex = 1),
-          ),
-        1 => NaviLabScreen(appState: state),
+      body: switch (safeIndex) {
+        0 => NaviLabScreen(appState: state),
         _ => ArenaLobbyScreen(appState: state),
       },
       bottomNavigationBar: NavigationBar(
         backgroundColor: const Color(0xFF071326),
         indicatorColor: const Color(0x3300E5FF),
-        selectedIndex: _navIndex,
+        selectedIndex: safeIndex,
         onDestinationSelected: (i) => setState(() => _navIndex = i),
         destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.smart_toy_outlined),
-            selectedIcon: Icon(Icons.smart_toy, color: Color(0xFF00E5FF)),
-            label: 'PET Assistant',
-          ),
           NavigationDestination(
             icon: Icon(Icons.palette_outlined),
             selectedIcon: Icon(Icons.palette, color: Color(0xFF00E5FF)),

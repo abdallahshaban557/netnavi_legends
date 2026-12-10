@@ -33,49 +33,53 @@ vm.Vector3 colorToLinearVec3(Color color) {
 }
 
 enum HelmetStyle {
-  aeroFin('Aero Fin', 'Classic high-speed cyber crest'),
-  samuraiCrest('Blade Crest', 'V-fin duel visor & horn'),
-  cyberVisor('Cyber Visor', 'Wrap-around holographic HUD lens'),
-  valkyrieCrown('Valkyrie', 'Twin winged emitter antennas'),
-  stealthHood('Stealth Cowl', 'Angular shadow-ops helm');
+  aeroFin('Aero Fin', 'Classic high-speed cyber crest', Icons.speed),
+  samuraiCrest('Blade Crest', 'V-fin duel visor & horn', Icons.military_tech),
+  cyberVisor('Cyber Visor', 'Wrap-around holographic HUD lens', Icons.visibility),
+  valkyrieCrown('Valkyrie', 'Twin winged emitter antennas', Icons.workspace_premium),
+  stealthHood('Stealth Cowl', 'Angular shadow-ops helm', Icons.masks);
 
-  const HelmetStyle(this.label, this.description);
+  const HelmetStyle(this.label, this.description, this.icon);
   final String label;
   final String description;
+  final IconData icon;
 }
 
 enum ChassisStyle {
-  striker('Striker', 'Balanced agile NetNavi frame'),
-  aegis('Aegis Heavy', 'Broad pauldrons & fortress chestplate'),
-  phantom('Phantom', 'Slim low-profile stealth frame'),
-  techCore('Tech Core', 'Exposed overdrive reactor chest');
+  striker('Striker', 'Balanced agile NetNavi frame', Icons.directions_run),
+  aegis('Aegis Heavy', 'Broad pauldrons & fortress chestplate', Icons.shield),
+  phantom('Phantom', 'Slim low-profile stealth frame', Icons.blur_on),
+  techCore('Tech Core', 'Exposed overdrive reactor chest', Icons.memory);
 
-  const ChassisStyle(this.label, this.description);
+  const ChassisStyle(this.label, this.description, this.icon);
   final String label;
   final String description;
+  final IconData icon;
 }
 
 enum WeaponStyle {
-  plasmaBuster('Plasma Buster', 'Iconic arm-mounted mega cannon'),
-  beamBlade('Beam Saber', 'High-frequency forearm plasma blade'),
-  twinGauntlets('Twin Gauntlets', 'Dual cyber-knuckle shock emitters'),
-  railCannon('Rail Cannon', 'Twin-rail long-barrel sniper rig');
+  plasmaBuster('Plasma Buster', 'Iconic arm-mounted mega cannon', Icons.gps_fixed),
+  beamBlade('Beam Saber', 'High-frequency forearm plasma blade', Icons.flash_on),
+  twinGauntlets('Twin Gauntlets', 'Dual cyber-knuckle shock emitters', Icons.front_hand),
+  railCannon('Rail Cannon', 'Twin-rail long-barrel sniper rig', Icons.track_changes);
 
-  const WeaponStyle(this.label, this.description);
+  const WeaponStyle(this.label, this.description, this.icon);
   final String label;
   final String description;
+  final IconData icon;
 }
 
 enum BackModuleStyle {
-  none('Streamlined', 'Clean minimalist backplate'),
-  jetThrusters('Jet Thrusters', 'Twin angled plasma boosters'),
-  holoWings('Holo Wings', 'Luminous hard-light data wings'),
-  dataHalo('Data Halo', 'Orbiting cyber-ring & crystal nodes'),
-  shieldCape('Aegis Mantle', 'Armored energy shoulder cloak');
+  none('Streamlined', 'Clean minimalist backplate', Icons.remove_circle_outline),
+  jetThrusters('Jet Thrusters', 'Twin angled plasma boosters', Icons.rocket_launch),
+  holoWings('Holo Wings', 'Luminous hard-light data wings', Icons.air),
+  dataHalo('Data Halo', 'Orbiting cyber-ring & crystal nodes', Icons.donut_large),
+  shieldCape('Aegis Mantle', 'Armored energy shoulder cloak', Icons.security);
 
-  const BackModuleStyle(this.label, this.description);
+  const BackModuleStyle(this.label, this.description, this.icon);
   final String label;
   final String description;
+  final IconData icon;
 }
 
 enum NaviPersonality {
