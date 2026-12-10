@@ -300,6 +300,8 @@ class _GameActionButtonState extends State<GameActionButton> {
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
     final accent = enabled ? widget.accentColor : Colors.white24;
+    final isBrightFill = widget.filled && enabled && accent.computeLuminance() > 0.42;
+    final filledFg = isBrightFill ? const Color(0xFF040812) : Colors.white;
     final padH = widget.compact ? 14.0 : 22.0;
     final padV = widget.compact ? 9.0 : 13.0;
 
@@ -380,7 +382,7 @@ class _GameActionButtonState extends State<GameActionButton> {
                         Icon(
                           widget.icon,
                           size: widget.compact ? 15 : 18,
-                          color: widget.filled ? Colors.white : accent,
+                          color: widget.filled ? filledFg : accent,
                         ),
                         const SizedBox(width: 7),
                       ],
@@ -391,8 +393,8 @@ class _GameActionButtonState extends State<GameActionButton> {
                           fontWeight: FontWeight.w900,
                           fontStyle: FontStyle.italic,
                           letterSpacing: 1.2,
-                          color: widget.filled ? Colors.white : (enabled ? Colors.white : Colors.white38),
-                          shadows: widget.filled
+                          color: widget.filled ? filledFg : (enabled ? Colors.white : Colors.white38),
+                          shadows: widget.filled && !isBrightFill
                               ? const [Shadow(color: Color(0x99000000), blurRadius: 4)]
                               : null,
                         ),

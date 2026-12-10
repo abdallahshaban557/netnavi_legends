@@ -398,18 +398,24 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
           title: 'NAVI IDENTITY',
           subtitle: 'Set your NetNavi designation and Operator callsign',
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: TextField(
                   controller: _nameController,
+                  maxLength: 10,
+                  maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                  inputFormatters: [LengthLimitingTextInputFormatter(10)],
                   decoration: const InputDecoration(
-                    labelText: 'NetNavi Name',
+                    labelText: 'Name',
                     prefixIcon: Icon(Icons.smart_toy_outlined, size: 18),
                     isDense: true,
                   ),
                   onChanged: (v) {
-                    if (v.trim().isNotEmpty) {
-                      widget.appState.updateActiveNavi(navi.copyWith(name: v.trim()));
+                    final trimmed = v.trim();
+                    if (trimmed.isNotEmpty) {
+                      final clamped = trimmed.length > 10 ? trimmed.substring(0, 10) : trimmed;
+                      widget.appState.updateActiveNavi(navi.copyWith(name: clamped));
                     }
                   },
                 ),

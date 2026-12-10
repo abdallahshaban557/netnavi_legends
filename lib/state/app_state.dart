@@ -159,6 +159,27 @@ class AppState extends ChangeNotifier {
     unawaited(_saveNavis());
   }
 
+  /// Captures a deep copy of the current roster & active selection so Customize can revert on Cancel.
+  ({List<NetNaviProfile> navis, String activeNaviId}) captureRosterSnapshot() {
+    return (
+      navis: _navis.map((n) => NetNaviProfile.fromJson(n.toJson())).toList(),
+      activeNaviId: _activeNaviId,
+    );
+  }
+
+  /// Restores a previously captured roster snapshot (discarding unsaved Customize edits).
+  void restoreRosterSnapshot(
+    ({List<NetNaviProfile> navis, String activeNaviId}) snapshot,
+  ) {
+    if (snapshot.navis.isEmpty) return;
+    _navis = snapshot.navis.map((n) => NetNaviProfile.fromJson(n.toJson())).toList();
+    _activeNaviId = _navis.any((n) => n.id == snapshot.activeNaviId)
+        ? snapshot.activeNaviId
+        : _navis.first.id;
+    notifyListeners();
+    unawaited(_saveNavis());
+  }
+
   NetNaviProfile createNewNavi({String? name}) {
     final idx = _navis.length + 1;
     final paletteOptions = [

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:netnavi_legends/models/navi_models.dart';
 import 'package:netnavi_legends/screens/arena_lobby_screen.dart';
 import 'package:netnavi_legends/screens/navi_lab_screen.dart';
 import 'package:netnavi_legends/screens/roster_home_screen.dart';
@@ -121,6 +122,34 @@ enum _ShellView { roster, customize, battle }
 
 class _PetHomeShellState extends State<PetHomeShell> {
   _ShellView _view = _ShellView.roster;
+  _ShellView _returnAfterCustomize = _ShellView.roster;
+  ({List<NetNaviProfile> navis, String activeNaviId})? _customizeSnapshot;
+
+  void _openCustomize() {
+    setState(() {
+      _returnAfterCustomize = _view == _ShellView.customize ? _ShellView.roster : _view;
+      _customizeSnapshot = widget.appState.captureRosterSnapshot();
+      _view = _ShellView.customize;
+    });
+  }
+
+  void _saveCustomize() {
+    setState(() {
+      _customizeSnapshot = null;
+      _view = _returnAfterCustomize;
+    });
+  }
+
+  void _cancelCustomize() {
+    final snap = _customizeSnapshot;
+    if (snap != null) {
+      widget.appState.restoreRosterSnapshot(snap);
+    }
+    setState(() {
+      _customizeSnapshot = null;
+      _view = _returnAfterCustomize;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +159,7 @@ class _PetHomeShellState extends State<PetHomeShell> {
     final activeBody = switch (_view) {
       _ShellView.roster => RosterHomeScreen(
           appState: state,
-          onCustomize: () => setState(() => _view = _ShellView.customize),
+          onCustomize: _openCustomize,
           onBattle: () => setState(() => _view = _ShellView.battle),
         ),
       _ShellView.customize => NaviLabScreen(appState: state),
@@ -190,7 +219,7 @@ class _PetHomeShellState extends State<PetHomeShell> {
       ),
       child: Row(
         children: [
-          if (!isRoster) ...[
+          if (_view == _ShellView.battle) ...[
             GameActionButton(
               label: 'Roster',
               icon: Icons.arrow_back,
@@ -249,17 +278,27 @@ class _PetHomeShellState extends State<PetHomeShell> {
             ],
           ),
           const Spacer(),
-          if (_view == _ShellView.customize)
+          if (_view == _ShellView.customize) ...[
             GameActionButton(
-              label: 'Battle',
-              icon: Icons.flash_on,
+              label: 'Cancel',
+              icon: Icons.close,
               accentColor: GameColors.crimson,
+              filled: false,
+              compact: true,
+              cutSize: 8,
+              onPressed: _cancelCustomize,
+            ),
+            const SizedBox(width: 10),
+            GameActionButton(
+              label: 'Save',
+              icon: Icons.check,
+              accentColor: GameColors.emerald,
               filled: true,
               compact: true,
               cutSize: 8,
-              onPressed: () => setState(() => _view = _ShellView.battle),
-            )
-          else if (_view == _ShellView.battle)
+              onPressed: _saveCustomize,
+            ),
+          ] else if (_view == _ShellView.battle)
             GameActionButton(
               label: 'Customize',
               icon: Icons.tune,
@@ -267,7 +306,7 @@ class _PetHomeShellState extends State<PetHomeShell> {
               filled: false,
               compact: true,
               cutSize: 8,
-              onPressed: () => setState(() => _view = _ShellView.customize),
+              onPressed: _openCustomize,
             ),
         ],
       ),
