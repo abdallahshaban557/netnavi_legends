@@ -26,7 +26,6 @@ class RosterHomeScreen extends StatefulWidget {
 
 class _RosterHomeScreenState extends State<RosterHomeScreen> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'roster_keyboard_focus');
-  bool _dialogOpen = false;
 
   @override
   void initState() {
@@ -54,7 +53,6 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
-    if (_dialogOpen) return KeyEventResult.ignored;
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
@@ -67,90 +65,6 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
-  }
-
-  Future<void> _showImportDialog(BuildContext context) async {
-    final ctrl = TextEditingController();
-    String? error;
-    _dialogOpen = true;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF0A162B),
-          shape: const BeveledRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(14)),
-            side: BorderSide(color: GameColors.emerald, width: 1.4),
-          ),
-          title: Row(
-            children: [
-              const Icon(Icons.download, color: GameColors.emerald),
-              const SizedBox(width: 8),
-              Text('IMPORT NAVI DNA', style: GameText.display(16, color: GameColors.emerald)),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Paste a NAVI1:... share code to deploy a custom 3D NetNavi into your roster.',
-                style: TextStyle(color: Colors.white70, fontSize: 12.5),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                maxLines: 3,
-                style: GameText.mono(11.5, color: GameColors.cyan),
-                decoration: InputDecoration(
-                  hintText: 'NAVI1:eyJpZCI6...',
-                  errorText: error,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            GameActionButton(
-              label: 'Cancel',
-              accentColor: Colors.white54,
-              filled: false,
-              compact: true,
-              onPressed: () => Navigator.of(ctx).pop(),
-            ),
-            GameActionButton(
-              label: 'Deploy',
-              icon: Icons.download,
-              accentColor: GameColors.emerald,
-              filled: true,
-              compact: true,
-              onPressed: () {
-                final imported = widget.appState.importNaviFromShareCode(ctrl.text);
-                if (imported == null) {
-                  setDialogState(() => error = 'Invalid Navi DNA code.');
-                } else {
-                  Navigator.of(ctx).pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Imported ${imported.name}!')),
-                  );
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-    _dialogOpen = false;
-    ctrl.dispose();
-    if (mounted) _focusNode.requestFocus();
-  }
-
-  Future<void> _shareDna(BuildContext context, NetNaviProfile navi) async {
-    final code = navi.toShareCode();
-    await Clipboard.setData(ClipboardData(text: code));
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Copied ${navi.name}\'s DNA code to clipboard!')),
-    );
   }
 
   @override
@@ -282,7 +196,7 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                 ),
               ),
 
-              // Top-right Utility Controls (below DRAG TO ORBIT badge)
+              // Top-right Utility Controls
               Positioned(
                 top: 74,
                 right: 16,
@@ -297,20 +211,6 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                         widget.appState.createNewNavi();
                         _focusNode.requestFocus();
                       },
-                    ),
-                    const SizedBox(width: 6),
-                    _hudMiniBtn(
-                      icon: Icons.share,
-                      label: 'DNA',
-                      color: GameColors.cyan,
-                      onTap: () => _shareDna(context, active),
-                    ),
-                    const SizedBox(width: 6),
-                    _hudMiniBtn(
-                      icon: Icons.download,
-                      label: 'IMPORT',
-                      color: GameColors.cyan,
-                      onTap: () => _showImportDialog(context),
                     ),
                     if (navis.length > 1) ...[
                       const SizedBox(width: 6),

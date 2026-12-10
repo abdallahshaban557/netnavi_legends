@@ -125,7 +125,6 @@ class _PetHomeShellState extends State<PetHomeShell> {
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
-    final activeNavi = state.activeNavi;
 
     // Only mount the active view so only ONE 3D flutter_scene SceneView owns GPU targets at a time!
     final activeBody = switch (_view) {
@@ -141,7 +140,7 @@ class _PetHomeShellState extends State<PetHomeShell> {
         ),
     };
 
-    final topHud = _buildGameTopBar(activeNavi.name);
+    final topHud = _buildGameTopBar();
 
     return Scaffold(
       backgroundColor: GameColors.voidBg,
@@ -170,13 +169,8 @@ class _PetHomeShellState extends State<PetHomeShell> {
     );
   }
 
-  Widget _buildGameTopBar(String activeName) {
+  Widget _buildGameTopBar() {
     final isRoster = _view == _ShellView.roster;
-    final modeTag = switch (_view) {
-      _ShellView.roster => 'CHARACTER SELECT',
-      _ShellView.customize => 'HANGAR // ${activeName.toUpperCase()}',
-      _ShellView.battle => 'VERSUS ARENA // ${activeName.toUpperCase()}',
-    };
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -223,45 +217,34 @@ class _PetHomeShellState extends State<PetHomeShell> {
             ),
           ),
           const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'NETNAVI',
-                    style: GameText.display(16, color: Colors.white, glowColor: GameColors.cyan),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    'LEGENDS',
-                    style: GameText.display(16, color: GameColors.cyan, glowColor: GameColors.cyan),
-                  ),
-                  const SizedBox(width: 6),
-                  Transform(
-                    transform: Matrix4.skewX(-0.2),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      color: GameColors.crimson,
-                      child: const Text(
-                        '3D',
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
+              Text(
+                'NETNAVI',
+                style: GameText.display(16, color: Colors.white, glowColor: GameColors.cyan),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                'LEGENDS',
+                style: GameText.display(16, color: GameColors.cyan, glowColor: GameColors.cyan),
+              ),
+              const SizedBox(width: 6),
+              Transform(
+                transform: Matrix4.skewX(-0.2),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  color: GameColors.crimson,
+                  child: const Text(
+                    '3D',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                      letterSpacing: 0.8,
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '// $modeTag',
-                style: GameText.mono(10, color: const Color(0xFF7CE8FF)),
+                ),
               ),
             ],
           ),

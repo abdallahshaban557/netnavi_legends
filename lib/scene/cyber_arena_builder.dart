@@ -448,7 +448,6 @@ class NaviStudioStage {
   }
 
   void animate(double elapsedSeconds) {
-    outerRing.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), elapsedSeconds * 0.5);
-    innerRing.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -elapsedSeconds * 0.9);
+    // Platform rings remain stationary.
   }
 }

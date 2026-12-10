@@ -393,8 +393,8 @@ class NaviRig {
       backModuleNode.scale = vm.Vector3(wingPulse, 1.0, 1.0);
     }
 
-    // Base cyber ring spin
-    baseRingNode.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), time * 1.1);
+    // Keep underfoot cyber ring stationary
+    baseRingNode.rotation = vm.Quaternion.identity();
 
     // Barrier dome
     barrierNode.visible = hasBarrier || isReflector;

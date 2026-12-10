@@ -58,6 +58,7 @@ class FighterState {
   int hp;
   final int maxHp;
   int barrierHp = 0;
+  double barrierTimer = 0.0;
   double reflectorTimer = 0.0;
   double stunTimer = 0.0;
   double invulnTimer = 0.0;
@@ -485,6 +486,7 @@ class NetBattleEngine {
       case ExAbility.aegisMatrix:
         f.hp = (f.hp + 120).clamp(0, f.maxHp);
         f.barrierHp = math.max(f.barrierHp, 100);
+        f.barrierTimer = 3.0;
         _addPopup('+120 HP', const Color(0xFF00E676), f.isPlayer1);
         _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.6), const Color(0xFF00E5FF));
         final c = (f.col + dir).clamp(0, CyberArenaStage.cols - 1);
@@ -735,6 +737,7 @@ class NetBattleEngine {
         _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.6), const Color(0xFF00E676));
       case ChipKind.barrier:
         f.barrierHp = math.max(f.barrierHp, chip.damage);
+        f.barrierTimer = 3.0;
         _addPopup('BARRIER ${chip.damage}', const Color(0xFF00E5FF), f.isPlayer1);
         _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.8), const Color(0xFF00E5FF));
       case ChipKind.reflector:
@@ -866,6 +869,9 @@ class NetBattleEngine {
     if (defender.barrierHp > 0) {
       final absorbed = math.min(defender.barrierHp, totalDmg);
       defender.barrierHp -= absorbed;
+      if (defender.barrierHp <= 0) {
+        defender.barrierTimer = 0.0;
+      }
       totalDmg -= absorbed;
       if (totalDmg <= 0) {
         _addPopup('GUARDED', const Color(0xFF00E5FF), defender.isPlayer1);
@@ -1053,6 +1059,12 @@ class NetBattleEngine {
     f.swordSwing = (f.swordSwing - dt * 3.1).clamp(0.0, 1.0);
     f.hitFlash = (f.hitFlash - dt * 4.0).clamp(0.0, 1.0);
     f.landSquash = (f.landSquash - dt * 5.2).clamp(0.0, 1.0);
+    if (f.barrierTimer > 0) {
+      f.barrierTimer = (f.barrierTimer - dt).clamp(0.0, 5.0);
+      if (f.barrierTimer <= 0) {
+        f.barrierHp = 0;
+      }
+    }
     f.reflectorTimer = (f.reflectorTimer - dt).clamp(0.0, 5.0);
     f.stunTimer = (f.stunTimer - dt).clamp(0.0, 5.0);
     f.invulnTimer = (f.invulnTimer - dt).clamp(0.0, 5.0);
