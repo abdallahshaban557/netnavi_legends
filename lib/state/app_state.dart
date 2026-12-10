@@ -15,9 +15,6 @@ class AppState extends ChangeNotifier {
   static const _kWinsKey = 'nnl_wins_v1';
   static const _kLossesKey = 'nnl_losses_v1';
   static const _kUnlockedChipsKey = 'nnl_unlocked_chips_v1';
-  static const _kTasksKey = 'nnl_tasks_v1';
-  static const _kNotesKey = 'nnl_notes_v1';
-  static const _kChatKey = 'nnl_chat_v1';
 
   bool _loaded = false;
   bool get loaded => _loaded;
@@ -28,36 +25,6 @@ class AppState extends ChangeNotifier {
   int _wins = 0;
   int _losses = 0;
   Set<String> _unlockedChips = BattleChipCatalog.defaultUnlockedIds.toSet();
-
-  List<NetTask> _tasks = [
-    const NetTask(
-      id: 'task_welcome_1',
-      title: 'Customize your NetNavi look & abilities in Navi Lab',
-      highPriority: true,
-      zennyReward: 60,
-    ),
-    const NetTask(
-      id: 'task_welcome_2',
-      title: 'Win your first NetBattle against ProtoEdge.EXE',
-      zennyReward: 80,
-    ),
-    const NetTask(
-      id: 'task_welcome_3',
-      title: 'Try a 5-minute Focus Sync with your Navi',
-      zennyReward: 50,
-    ),
-  ];
-
-  List<NaviNote> _notes = [
-    NaviNote(
-      id: 'note_welcome',
-      title: 'Elemental Counter Chart',
-      body: 'Heat > Wood > Elec > Aqua > Heat (2× damage!). Cyber deals 1.35× to all elements.',
-      updatedIso: DateTime.now().toIso8601String(),
-    ),
-  ];
-
-  List<AssistantMessage> _messages = [];
 
   // Live focus timer state
   Timer? _focusTimer;
@@ -84,9 +51,6 @@ class AppState extends ChangeNotifier {
   int get wins => _wins;
   int get losses => _losses;
   Set<String> get unlockedChips => Set.unmodifiable(_unlockedChips);
-  List<NetTask> get tasks => List.unmodifiable(_tasks);
-  List<NaviNote> get notes => List.unmodifiable(_notes);
-  List<AssistantMessage> get messages => List.unmodifiable(_messages);
 
   String get rank {
     if (_wins >= 20) return 'OMEGA';
@@ -130,48 +94,8 @@ class AppState extends ChangeNotifier {
           ...unlockedRaw,
         };
       }
-
-      final tasksRaw = await _prefs.getString(_kTasksKey);
-      if (tasksRaw != null && tasksRaw.isNotEmpty) {
-        final decoded = jsonDecode(tasksRaw) as List;
-        _tasks = decoded
-            .whereType<Map<String, dynamic>>()
-            .map(NetTask.fromJson)
-            .toList();
-      }
-
-      final notesRaw = await _prefs.getString(_kNotesKey);
-      if (notesRaw != null && notesRaw.isNotEmpty) {
-        final decoded = jsonDecode(notesRaw) as List;
-        _notes = decoded
-            .whereType<Map<String, dynamic>>()
-            .map(NaviNote.fromJson)
-            .toList();
-      }
-
-      final chatRaw = await _prefs.getString(_kChatKey);
-      if (chatRaw != null && chatRaw.isNotEmpty) {
-        final decoded = jsonDecode(chatRaw) as List;
-        _messages = decoded
-            .whereType<Map<String, dynamic>>()
-            .map(AssistantMessage.fromJson)
-            .toList();
-      }
     } catch (_) {
       // Fall back gracefully to clean defaults if storage is unavailable.
-    }
-
-    if (_messages.isEmpty) {
-      final pending = _tasks.where((t) => !t.completed).length;
-      _messages = [
-        AssistantMessage(
-          id: 'welcome_msg',
-          fromUser: false,
-          text: NaviAssistantBrain.greetingFor(activeNavi, pending, _zenny),
-          timestampIso: DateTime.now().toIso8601String(),
-          badge: 'PET ONLINE',
-        ),
-      ];
     }
 
     _loaded = true;
@@ -191,21 +115,6 @@ class AppState extends ChangeNotifier {
     await _prefs.setInt(_kWinsKey, _wins);
     await _prefs.setInt(_kLossesKey, _losses);
     await _prefs.setStringList(_kUnlockedChipsKey, _unlockedChips.toList());
-  }
-
-  Future<void> _saveAssistant() async {
-    await _prefs.setString(
-      _kTasksKey,
-      jsonEncode(_tasks.map((t) => t.toJson()).toList()),
-    );
-    await _prefs.setString(
-      _kNotesKey,
-      jsonEncode(_notes.map((n) => n.toJson()).toList()),
-    );
-    await _prefs.setString(
-      _kChatKey,
-      jsonEncode(_messages.take(60).map((m) => m.toJson()).toList()),
-    );
   }
 
   void triggerEmote(NaviEmote emote) {
@@ -237,18 +146,17 @@ class AppState extends ChangeNotifier {
   NetNaviProfile createNewNavi({String? name}) {
     final idx = _navis.length + 1;
     final paletteOptions = [
-      (0xFF00897B, 0xFF082624, 0xFF00FFAA, NaviElement.wood),
-      (0xFFD84315, 0xFF2E120A, 0xFFFFAB00, NaviElement.heat),
-      (0xFF6A1B9A, 0xFF1A092B, 0xFFE040FB, NaviElement.cyber),
-      (0xFF0277BD, 0xFF091E36, 0xFF40C4FF, NaviElement.aqua),
-      (0xFFF9A825, 0xFF241E0A, 0xFFFFFF00, NaviElement.elec),
+      (0xFF00897B, 0xFF082624, 0xFF00FFAA),
+      (0xFFD84315, 0xFF2E120A, 0xFFFFAB00),
+      (0xFF6A1B9A, 0xFF1A092B, 0xFFE040FB),
+      (0xFF0277BD, 0xFF091E36, 0xFF40C4FF),
+      (0xFFF9A825, 0xFF241E0A, 0xFFFFFF00),
     ];
     final pick = paletteOptions[idx % paletteOptions.length];
     final created = NetNaviProfile(
       id: 'navi_${DateTime.now().millisecondsSinceEpoch}',
       name: name ?? 'Navi$idx.EXE',
       operatorName: activeNavi.operatorName,
-      element: pick.$4,
       helmet: HelmetStyle.values[idx % HelmetStyle.values.length],
       chassis: ChassisStyle.values[idx % ChassisStyle.values.length],
       weapon: WeaponStyle.values[idx % WeaponStyle.values.length],
@@ -312,126 +220,7 @@ class AppState extends ChangeNotifier {
     unawaited(_saveEconomy());
   }
 
-  // ---- PET Personal Assistant Operations ----
-
-  void sendAssistantMessage(String rawText) {
-    final text = rawText.trim();
-    if (text.isEmpty) return;
-
-    final now = DateTime.now().toIso8601String();
-    _messages.add(
-      AssistantMessage(
-        id: 'u_${DateTime.now().microsecondsSinceEpoch}',
-        fromUser: true,
-        text: text,
-        timestampIso: now,
-      ),
-    );
-
-    final response = NaviAssistantBrain.respond(
-      input: text,
-      navi: activeNavi,
-      tasks: _tasks,
-      notes: _notes,
-      zenny: _zenny,
-      wins: _wins,
-      losses: _losses,
-      rank: rank,
-    );
-
-    if (response.newTaskTitle != null) {
-      addTask(
-        response.newTaskTitle!,
-        highPriority: response.newTaskPriority,
-        silent: true,
-      );
-    }
-    if (response.newNoteTitle != null && response.newNoteBody != null) {
-      addNote(response.newNoteTitle!, response.newNoteBody!, silent: true);
-    }
-    if (response.startFocusMinutes != null) {
-      startFocusTimer(response.startFocusMinutes!, silent: true);
-    }
-
-    _messages.add(
-      AssistantMessage(
-        id: 'n_${DateTime.now().microsecondsSinceEpoch + 1}',
-        fromUser: false,
-        text: response.reply,
-        timestampIso: DateTime.now().toIso8601String(),
-        badge: response.badge,
-      ),
-    );
-
-    _currentEmote = response.emote;
-    _emoteVersion++;
-    notifyListeners();
-    unawaited(_saveAssistant());
-  }
-
-  void addTask(String title, {bool highPriority = false, bool silent = false}) {
-    final cleaned = title.trim();
-    if (cleaned.isEmpty) return;
-    _tasks.insert(
-      0,
-      NetTask(
-        id: 'task_${DateTime.now().microsecondsSinceEpoch}',
-        title: cleaned,
-        highPriority: highPriority,
-        zennyReward: highPriority ? 60 : 40,
-      ),
-    );
-    if (!silent) {
-      notifyListeners();
-      unawaited(_saveAssistant());
-    }
-  }
-
-  void toggleTask(String id) {
-    final idx = _tasks.indexWhere((t) => t.id == id);
-    if (idx < 0) return;
-    final old = _tasks[idx];
-    final nextDone = !old.completed;
-    _tasks[idx] = old.copyWith(completed: nextDone);
-    if (nextDone) {
-      _zenny += old.zennyReward;
-      _currentEmote = NaviEmote.celebrate;
-      _emoteVersion++;
-      unawaited(_saveEconomy());
-    }
-    notifyListeners();
-    unawaited(_saveAssistant());
-  }
-
-  void deleteTask(String id) {
-    _tasks.removeWhere((t) => t.id == id);
-    notifyListeners();
-    unawaited(_saveAssistant());
-  }
-
-  void addNote(String title, String body, {bool silent = false}) {
-    _notes.insert(
-      0,
-      NaviNote(
-        id: 'note_${DateTime.now().microsecondsSinceEpoch}',
-        title: title.trim().isEmpty ? 'Data Log' : title.trim(),
-        body: body.trim(),
-        updatedIso: DateTime.now().toIso8601String(),
-      ),
-    );
-    if (!silent) {
-      notifyListeners();
-      unawaited(_saveAssistant());
-    }
-  }
-
-  void deleteNote(String id) {
-    _notes.removeWhere((n) => n.id == id);
-    notifyListeners();
-    unawaited(_saveAssistant());
-  }
-
-  void startFocusTimer(int minutes, {bool silent = false}) {
+  void startFocusTimer(int minutes) {
     _focusTimer?.cancel();
     _focusTotalSeconds = minutes * 60;
     _focusRemainingSeconds = _focusTotalSeconds;
@@ -444,25 +233,14 @@ class AppState extends ChangeNotifier {
         _zenny += 75;
         _currentEmote = NaviEmote.celebrate;
         _emoteVersion++;
-        _messages.add(
-          AssistantMessage(
-            id: 'focus_done_${DateTime.now().microsecondsSinceEpoch}',
-            fromUser: false,
-            text:
-                'NetLink Focus Sync complete! Awesome work, ${activeNavi.operatorName}! +75 Zenny awarded to your PET!',
-            timestampIso: DateTime.now().toIso8601String(),
-            badge: '+75 ZENNY',
-          ),
-        );
         notifyListeners();
         unawaited(_saveEconomy());
-        unawaited(_saveAssistant());
       } else {
         _focusRemainingSeconds--;
         notifyListeners();
       }
     });
-    if (!silent) notifyListeners();
+    notifyListeners();
   }
 
   void stopFocusTimer() {

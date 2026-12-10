@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:netnavi_legends/models/assistant_models.dart';
 import 'package:netnavi_legends/models/battle_chips.dart';
 import 'package:netnavi_legends/models/navi_models.dart';
 
@@ -8,7 +7,6 @@ void main() {
     final custom = NetNaviProfile.defaultStarter().copyWith(
       name: 'VoltZero.EXE',
       operatorName: 'Lan',
-      element: NaviElement.elec,
       helmet: HelmetStyle.valkyrieCrown,
       chassis: ChassisStyle.techCore,
       weapon: WeaponStyle.beamBlade,
@@ -26,21 +24,12 @@ void main() {
     expect(decoded, isNotNull);
     expect(decoded!.name, 'VoltZero.EXE');
     expect(decoded.operatorName, 'Lan');
-    expect(decoded.element, NaviElement.elec);
     expect(decoded.helmet, HelmetStyle.valkyrieCrown);
     expect(decoded.chassis, ChassisStyle.techCore);
     expect(decoded.weapon, WeaponStyle.beamBlade);
     expect(decoded.backModule, BackModuleStyle.holoWings);
     expect(decoded.exAbility, ExAbility.voltStorm);
     expect(decoded.stats.maxHp, custom.stats.maxHp);
-  });
-
-  test('Elemental advantage triangle deals 2x super-effective damage', () {
-    expect(NaviElement.heat.multiplierAgainst(NaviElement.wood), 2.0);
-    expect(NaviElement.wood.multiplierAgainst(NaviElement.elec), 2.0);
-    expect(NaviElement.elec.multiplierAgainst(NaviElement.aqua), 2.0);
-    expect(NaviElement.aqua.multiplierAgainst(NaviElement.heat), 2.0);
-    expect(NaviElement.neutral.multiplierAgainst(NaviElement.heat), 1.0);
   });
 
   test('Battle Chip code compatibility follows Battle Network rules', () {
@@ -55,43 +44,11 @@ void main() {
     expect(BattleChipCatalog.canSelectTogether(fireA, [areaStar]), isTrue);
   });
 
-  test('PET Assistant Brain handles task, note, focus, and calc commands', () {
-    final navi = NetNaviProfile.defaultStarter();
-
-    final taskRes = NaviAssistantBrain.respond(
-      input: 'add task defeat ShadowZero',
-      navi: navi,
-      tasks: const [],
-      notes: const [],
-      zenny: 350,
-      wins: 2,
-      losses: 0,
-      rank: 'C-RANK',
-    );
-    expect(taskRes.newTaskTitle, 'defeat ShadowZero');
-
-    final calcRes = NaviAssistantBrain.respond(
-      input: 'calc 16 * 8',
-      navi: navi,
-      tasks: const [],
-      notes: const [],
-      zenny: 350,
-      wins: 2,
-      losses: 0,
-      rank: 'C-RANK',
-    );
-    expect(calcRes.reply.contains('128'), isTrue);
-
-    final focusRes = NaviAssistantBrain.respond(
-      input: 'focus 20',
-      navi: navi,
-      tasks: const [],
-      notes: const [],
-      zenny: 350,
-      wins: 2,
-      losses: 0,
-      rank: 'C-RANK',
-    );
-    expect(focusRes.startFocusMinutes, 20);
+  test('NaviStats memory budget enforces max points and derived stats', () {
+    const stats = NaviStats(hpLevel: 5, attack: 4, rapid: 2, charge: 2, mobility: 2);
+    expect(stats.totalPoints, 15);
+    expect(stats.remainingPoints, 0);
+    expect(stats.maxHp, 700);
+    expect(stats.chargeShotDamage, greaterThan(stats.busterDamage));
   });
 }

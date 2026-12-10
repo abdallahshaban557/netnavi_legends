@@ -16,9 +16,8 @@ vm.Vector4 colorToLinearVec4(Color color, {double? alphaOverride}) {
   );
 }
 
-/// Converts an sRGB Flutter [Color] into an HDR linear emissive [vm.Vector4]
-/// (values above 1.0 trigger bloom in `flutter_scene`).
-vm.Vector4 colorToHdrVec4(Color color, {double intensity = 2.2}) {
+/// Converts an sRGB Flutter [Color] into a linear emissive [vm.Vector4].
+vm.Vector4 colorToHdrVec4(Color color, {double intensity = 0.85}) {
   final lin = colorToLinearVec4(color);
   return vm.Vector4(
     lin.x * intensity,
@@ -31,52 +30,6 @@ vm.Vector4 colorToHdrVec4(Color color, {double intensity = 2.2}) {
 vm.Vector3 colorToLinearVec3(Color color) {
   final v = colorToLinearVec4(color);
   return vm.Vector3(v.x, v.y, v.z);
-}
-
-/// Elemental affinity following the classic Mega Man Battle Network triangle
-/// plus Neutral and high-risk Cyber.
-enum NaviElement {
-  neutral('Neutral', 'NTR', Color(0xFF00D4FF), Color(0xFF1D6CE0), Icons.blur_on),
-  heat('Heat', 'FIR', Color(0xFFFF5722), Color(0xFFC62828), Icons.local_fire_department),
-  aqua('Aqua', 'AQA', Color(0xFF00E5FF), Color(0xFF0277BD), Icons.water_drop),
-  elec('Elec', 'ELC', Color(0xFFFFEA00), Color(0xFFF57F17), Icons.bolt),
-  wood('Wood', 'WOD', Color(0xFF00E676), Color(0xFF2E7D32), Icons.eco),
-  cyber('Cyber', 'CYB', Color(0xFFE040FB), Color(0xFF6A1B9A), Icons.memory);
-
-  const NaviElement(
-    this.label,
-    this.tag,
-    this.glowColor,
-    this.deepColor,
-    this.icon,
-  );
-
-  final String label;
-  final String tag;
-  final Color glowColor;
-  final Color deepColor;
-  final IconData icon;
-
-  /// Returns damage multiplier when an attack of `this` element hits [defender].
-  /// Heat > Wood > Elec > Aqua > Heat (2.0x); Cyber deals 1.35x to all but takes 1.25x.
-  double multiplierAgainst(NaviElement defender) {
-    if (this == NaviElement.heat && defender == NaviElement.wood) return 2.0;
-    if (this == NaviElement.wood && defender == NaviElement.elec) return 2.0;
-    if (this == NaviElement.elec && defender == NaviElement.aqua) return 2.0;
-    if (this == NaviElement.aqua && defender == NaviElement.heat) return 2.0;
-    if (this == NaviElement.cyber) return 1.35;
-    if (defender == NaviElement.cyber && this != NaviElement.neutral) return 1.25;
-    return 1.0;
-  }
-
-  String get weaknessSummary => switch (this) {
-        NaviElement.neutral => 'Balanced • No elemental weakness',
-        NaviElement.heat => '2× vs Wood • Weak to Aqua',
-        NaviElement.aqua => '2× vs Heat • Weak to Elec',
-        NaviElement.elec => '2× vs Aqua • Weak to Wood',
-        NaviElement.wood => '2× vs Elec • Weak to Heat',
-        NaviElement.cyber => '1.35× to all • Takes 1.25× elemental',
-      };
 }
 
 enum HelmetStyle {
@@ -162,8 +115,8 @@ enum ExAbility {
     Icons.electric_bolt,
   ),
   novaColumn(
-    'Elemental Nova',
-    'Erupts an elemental shockwave across the opponent\'s entire column & cracks panels.',
+    'Nova Column',
+    'Erupts a high-energy shockwave across the opponent\'s entire column & cracks panels.',
     155,
     Icons.whatshot,
   );
@@ -187,7 +140,7 @@ class NaviStats {
 
   static const int maxPoints = 15;
 
-  final int hpLevel; // 1..5 -> 300..700 HP
+  final int hpLevel; // 1..5 -> 340..700 HP
   final int attack; // 1..5 -> buster base damage
   final int rapid; // 1..5 -> fire rate
   final int charge; // 1..5 -> charge speed
@@ -241,7 +194,6 @@ class NetNaviProfile {
     required this.id,
     required this.name,
     required this.operatorName,
-    required this.element,
     required this.helmet,
     required this.chassis,
     required this.weapon,
@@ -262,7 +214,6 @@ class NetNaviProfile {
   final String id;
   final String name;
   final String operatorName;
-  final NaviElement element;
   final HelmetStyle helmet;
   final ChassisStyle chassis;
   final WeaponStyle weapon;
@@ -287,7 +238,6 @@ class NetNaviProfile {
     String? id,
     String? name,
     String? operatorName,
-    NaviElement? element,
     HelmetStyle? helmet,
     ChassisStyle? chassis,
     WeaponStyle? weapon,
@@ -308,7 +258,6 @@ class NetNaviProfile {
       id: id ?? this.id,
       name: name ?? this.name,
       operatorName: operatorName ?? this.operatorName,
-      element: element ?? this.element,
       helmet: helmet ?? this.helmet,
       chassis: chassis ?? this.chassis,
       weapon: weapon ?? this.weapon,
@@ -331,7 +280,6 @@ class NetNaviProfile {
         'id': id,
         'n': name,
         'op': operatorName,
-        'el': element.index,
         'hl': helmet.index,
         'ch': chassis.index,
         'wp': weapon.index,
@@ -363,7 +311,6 @@ class NetNaviProfile {
       operatorName: (json['op'] as String?)?.trim().isNotEmpty == true
           ? json['op'] as String
           : 'NetOp',
-      element: enumAt(NaviElement.values, json['el'], NaviElement.neutral),
       helmet: enumAt(HelmetStyle.values, json['hl'], HelmetStyle.aeroFin),
       chassis: enumAt(ChassisStyle.values, json['ch'], ChassisStyle.striker),
       weapon: enumAt(WeaponStyle.values, json['wp'], WeaponStyle.plasmaBuster),
@@ -429,7 +376,6 @@ class NetNaviProfile {
         id: 'starter_aero',
         name: 'Aero.EXE',
         operatorName: 'NetOp',
-        element: NaviElement.neutral,
         helmet: HelmetStyle.aeroFin,
         chassis: ChassisStyle.striker,
         weapon: WeaponStyle.plasmaBuster,

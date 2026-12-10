@@ -445,7 +445,7 @@ class _BattleScreenState extends State<BattleScreen> {
                 alignRight ? MainAxisAlignment.end : MainAxisAlignment.start,
             children: [
               if (!alignRight) ...[
-                Icon(f.profile.element.icon, size: 14, color: f.profile.element.glowColor),
+                Icon(Icons.smart_toy, size: 14, color: f.profile.glowColor),
                 const SizedBox(width: 5),
               ],
               Flexible(
@@ -471,7 +471,7 @@ class _BattleScreenState extends State<BattleScreen> {
               ),
               if (alignRight) ...[
                 const SizedBox(width: 5),
-                Icon(f.profile.element.icon, size: 14, color: f.profile.element.glowColor),
+                Icon(Icons.smart_toy, size: 14, color: f.profile.glowColor),
               ],
             ],
           ),
@@ -944,7 +944,7 @@ class _BattleScreenState extends State<BattleScreen> {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          Icon(chip.icon, size: 28, color: chip.element.glowColor),
+                          Icon(chip.icon, size: 28, color: chip.accentColor),
                           const SizedBox(height: 8),
                           Text(
                             chip.name,

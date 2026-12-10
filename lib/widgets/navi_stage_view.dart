@@ -108,7 +108,7 @@ class _NaviStageViewState extends State<NaviStageView> {
 
   String _visualSignature(NetNaviProfile p) =>
       '${p.id}|${p.helmet.index}|${p.chassis.index}|${p.weapon.index}|'
-      '${p.backModule.index}|${p.element.index}|${p.primaryColorValue}|'
+      '${p.backModule.index}|${p.primaryColorValue}|'
       '${p.secondaryColorValue}|${p.glowColorValue}|'
       '${p.metallic.toStringAsFixed(2)}|${p.roughness.toStringAsFixed(2)}';
 
