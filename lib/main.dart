@@ -115,7 +115,6 @@ class _PetHomeShellState extends State<PetHomeShell> {
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
-    final navi = state.activeNavi;
     final safeIndex = _navIndex.clamp(0, 1);
 
     return Scaffold(
@@ -163,19 +162,6 @@ class _PetHomeShellState extends State<PetHomeShell> {
             ),
           ],
         ),
-        actions: [
-          _hudChip(Icons.military_tech, state.rank, const Color(0xFF00FFAA)),
-          const SizedBox(width: 8),
-          _hudChip(Icons.monetization_on, '${state.zenny} Z', const Color(0xFFFFD166)),
-          const SizedBox(width: 8),
-          if (MediaQuery.of(context).size.width > 640)
-            Padding(
-              padding: const EdgeInsets.only(right: 14),
-              child: _hudChip(Icons.smart_toy, navi.name, navi.glowColor),
-            )
-          else
-            const SizedBox(width: 6),
-        ],
       ),
       // Only mount the active tab so only ONE 3D flutter_scene SceneView owns GPU targets at a time!
       body: switch (safeIndex) {
@@ -197,32 +183,6 @@ class _PetHomeShellState extends State<PetHomeShell> {
             icon: Icon(Icons.flash_on_outlined),
             selectedIcon: Icon(Icons.flash_on, color: Color(0xFFFF2E63)),
             label: 'NetBattle Arena',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _hudChip(IconData icon, String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0D1F3C),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.55)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: color,
-            ),
           ),
         ],
       ),
