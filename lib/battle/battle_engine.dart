@@ -250,6 +250,13 @@ class NetBattleEngine {
   final List<CombatPopup> popups = [];
   final math.Random _rng = math.Random();
 
+  // Shared GPU geometries reused across rapid-fire shots & VFX (avoids mid-fight GPU buffer uploads!)
+  late final Geometry _busterShotGeo = CapsuleGeometry(radius: 0.11, height: 0.24, radialSegments: 10);
+  late final Geometry _chargedShotGeo = SphereGeometry(radius: 0.28, segments: 16, rings: 12);
+  late final Geometry _explosionCoreGeo = SphereGeometry(radius: 0.42, segments: 14, rings: 10);
+  late final Geometry _columnFlashGeo = CylinderGeometry(bottomRadius: 0.42, topRadius: 0.20, height: 2.3, radialSegments: 14);
+  late final Geometry _ringBurstGeo = TorusGeometry(radius: 0.55, tubeRadius: 0.055, radialSegments: 22, tubularSegments: 10);
+
   double elapsed = 0.0;
   double customGauge = 0.55; // Fills to 1.0 in ~6.5s
   bool paused = false;
@@ -410,9 +417,7 @@ class NetBattleEngine {
       ..baseColorFactor = colorToLinearVec4(color)
       ..emissiveFactor = colorToHdrVec4(color, intensity: charged ? 1.45 : 0.95);
 
-    final geo = charged
-        ? SphereGeometry(radius: 0.28, segments: 16, rings: 12)
-        : CapsuleGeometry(radius: 0.11, height: 0.24, radialSegments: 10);
+    final geo = charged ? _chargedShotGeo : _busterShotGeo;
 
     final startX = CyberArenaStage.colToX(f.col) + dir * 0.45;
     final startZ = CyberArenaStage.rowToZ(f.row);
@@ -1103,7 +1108,7 @@ class NetBattleEngine {
       ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.78)
       ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFAB00), intensity: 1.55)
       ..alphaMode = AlphaMode.blend;
-    final core = Node(mesh: Mesh(SphereGeometry(radius: 0.42, segments: 14, rings: 10), sphereMat))
+    final core = Node(mesh: Mesh(_explosionCoreGeo, sphereMat))
       ..position = pos;
     scene.add(core);
     _vfxList.add(
@@ -1144,10 +1149,7 @@ class NetBattleEngine {
       ..emissiveFactor = colorToHdrVec4(color, intensity: 1.2)
       ..alphaMode = AlphaMode.blend;
     final node = Node(
-      mesh: Mesh(
-        CylinderGeometry(bottomRadius: 0.42, topRadius: 0.20, height: 2.3, radialSegments: 14),
-        mat,
-      ),
+      mesh: Mesh(_columnFlashGeo, mat),
     )..position = CyberArenaStage.gridToWorld(row, col, y: 1.25);
     scene.add(node);
     _vfxList.add(
@@ -1173,10 +1175,7 @@ class NetBattleEngine {
       ..emissiveFactor = colorToHdrVec4(color, intensity: 1.2)
       ..alphaMode = AlphaMode.blend;
     final node = Node(
-      mesh: Mesh(
-        TorusGeometry(radius: 0.55, tubeRadius: 0.055, radialSegments: 22, tubularSegments: 10),
-        mat,
-      ),
+      mesh: Mesh(_ringBurstGeo, mat),
     )..position = pos;
     scene.add(node);
     _vfxList.add(

@@ -178,6 +178,7 @@ class SculptedGeometry {
       positions: Float32List.fromList(positions),
       texCoords: Float32List.fromList(texCoords),
       indices: indices,
+      retainCpuData: false,
     );
   }
 
@@ -355,6 +356,7 @@ class SculptedGeometry {
       positions: Float32List.fromList(positions),
       texCoords: Float32List.fromList(texCoords),
       indices: indices,
+      retainCpuData: false,
     );
   }
 

@@ -590,16 +590,18 @@ class GameSkewBar extends StatelessWidget {
   }
 }
 
-/// Subtle non-interactive sci-fi scanline & HUD edge frame overlay.
+/// Subtle non-interactive sci-fi scanline & HUD edge frame overlay (cached once via RepaintBoundary).
 class GameScanlineOverlay extends StatelessWidget {
   const GameScanlineOverlay({super.key});
 
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: CustomPaint(
-        painter: _ScanlinePainter(),
-        size: Size.infinite,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _ScanlinePainter(),
+          size: Size.infinite,
+        ),
       ),
     );
   }

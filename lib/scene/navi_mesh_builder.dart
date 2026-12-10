@@ -88,6 +88,8 @@ class NaviRig {
   double _rHipRoll = 0.0;
   double _rKnee = 0.0;
   double _defeatProgress = 0.0;
+  double _lastHitFlash = -1.0;
+  double _lastGlowBoost = -1.0;
 
   double _damp(double current, double target, double speed, double dt) {
     if (!_poseInit) return target;
@@ -464,24 +466,27 @@ class NaviRig {
       focusRingB.rotation = vm.Quaternion.euler(-time * 1.8, -0.55, -time * 0.9);
     }
 
-    // Hit flash highlight on armor
-    if (hitFlash > 0.05) {
-      final flashVec = vm.Vector4(1.4 * hitFlash, 0.35 * hitFlash, 0.35 * hitFlash, 1.0);
+    // Only update PBR emissive uniforms when values actually change
+    final flashQuant = hitFlash > 0.05 ? (hitFlash * 20).roundToDouble() / 20.0 : 0.0;
+    if (flashQuant != _lastHitFlash) {
+      _lastHitFlash = flashQuant;
+      final flashVec = flashQuant > 0.0
+          ? vm.Vector4(1.4 * flashQuant, 0.35 * flashQuant, 0.35 * flashQuant, 1.0)
+          : vm.Vector4(0, 0, 0, 1);
       for (final m in armorMaterials) {
         m.emissiveFactor = flashVec;
-      }
-    } else {
-      final zero = vm.Vector4(0, 0, 0, 1);
-      for (final m in armorMaterials) {
-        m.emissiveFactor = zero;
       }
     }
 
     // Subtle emissive accent pulse (restrained so sculpted curves stay crisp)
     final glowBoost = 0.70 + chargeRatio * 0.75 + (emote == NaviEmote.focusSync ? 0.32 : 0.0);
-    final hdr = colorToHdrVec4(baseGlowColor, intensity: glowBoost);
-    for (final gm in glowMaterials) {
-      gm.emissiveFactor = hdr;
+    final glowQuant = (glowBoost * 20).roundToDouble() / 20.0;
+    if (glowQuant != _lastGlowBoost) {
+      _lastGlowBoost = glowQuant;
+      final hdr = colorToHdrVec4(baseGlowColor, intensity: glowQuant);
+      for (final gm in glowMaterials) {
+        gm.emissiveFactor = hdr;
+      }
     }
   }
 }
