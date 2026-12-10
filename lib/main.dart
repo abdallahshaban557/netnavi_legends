@@ -171,7 +171,7 @@ class _PetHomeShellState extends State<PetHomeShell> {
           if (MediaQuery.of(context).size.width > 640)
             Padding(
               padding: const EdgeInsets.only(right: 14),
-              child: _hudChip(navi.element.icon, navi.name, navi.glowColor),
+              child: _hudChip(Icons.smart_toy, navi.name, navi.glowColor),
             )
           else
             const SizedBox(width: 6),

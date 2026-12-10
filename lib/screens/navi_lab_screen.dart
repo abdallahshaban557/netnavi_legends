@@ -270,7 +270,7 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
                           n.name,
                           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                         ),
-                        avatar: Icon(n.element.icon, size: 14, color: n.glowColor),
+                        avatar: Icon(Icons.smart_toy, size: 14, color: n.glowColor),
                         onSelected: (_) => widget.appState.selectActiveNavi(n.id),
                       ),
                     ),
@@ -482,28 +482,6 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
         ),
         const SizedBox(height: 18),
 
-        // Element Affinity
-        _sectionHeader('ELEMENTAL AFFINITY', navi.element.weaknessSummary),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final el in NaviElement.values)
-              ChoiceChip(
-                selected: navi.element == el,
-                avatar: Icon(el.icon, size: 16, color: el.glowColor),
-                label: Text(el.label),
-                onSelected: (_) => widget.appState.updateActiveNavi(
-                  navi.copyWith(
-                    element: el,
-                    glowColorValue: el.glowColor.toARGB32(),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 18),
-
         // Helmet Style
         _sectionHeader('HELMET & CREST', navi.helmet.description),
         Wrap(
@@ -670,7 +648,7 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
         // Personality Matrix
         _sectionHeader(
           'PET PERSONALITY MATRIX',
-          'Shapes how ${navi.name} talks & advises you as your Personal Assistant',
+          'Sets ${navi.name}\'s PET demeanor and battle profile style',
         ),
         Wrap(
           spacing: 8,
@@ -916,7 +894,7 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
                 builder: (_) {
                   final chip = BattleChipCatalog.byId(folder[i]);
                   return InputChip(
-                    avatar: Icon(chip.icon, size: 15, color: chip.element.glowColor),
+                    avatar: Icon(chip.icon, size: 15, color: chip.accentColor),
                     label: Text(
                       '${chip.name} [${chip.code}]',
                       style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
@@ -956,10 +934,10 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
                     width: 34,
                     height: 34,
                     decoration: BoxDecoration(
-                      color: chip.element.deepColor.withValues(alpha: 0.35),
+                      color: chip.accentColor.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(chip.icon, color: chip.element.glowColor, size: 18),
+                    child: Icon(chip.icon, color: chip.accentColor, size: 18),
                   ),
                   const SizedBox(width: 10),
                   Expanded(

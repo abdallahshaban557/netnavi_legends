@@ -59,17 +59,17 @@ class ArenaPanelVisual {
     }
 
     final baseColor = isPlayerSide
-        ? const Color(0xFF104B96)
-        : const Color(0xFF961832);
+        ? const Color(0xFF144B8A)
+        : const Color(0xFF8C1E35);
     final rimColor = isPlayerSide
-        ? const Color(0xFF00D8FF)
-        : const Color(0xFFFF3860);
+        ? const Color(0xFF00C2E8)
+        : const Color(0xFFE83A5E);
 
     if (warningIntensity > 0.05) {
       material.baseColorFactor = colorToLinearVec4(const Color(0xFFFFC400));
       material.emissiveFactor = colorToHdrVec4(
         const Color(0xFFFFEA00),
-        intensity: 1.5 + warningIntensity * 1.4,
+        intensity: 0.65 + warningIntensity * 0.45,
       );
     } else if (state == PanelState.cracked) {
       material.baseColorFactor = colorToLinearVec4(
@@ -77,11 +77,11 @@ class ArenaPanelVisual {
       );
       material.emissiveFactor = colorToHdrVec4(
         const Color(0xFFFF9100),
-        intensity: 0.75,
+        intensity: 0.25,
       );
     } else {
       material.baseColorFactor = colorToLinearVec4(baseColor);
-      material.emissiveFactor = colorToHdrVec4(rimColor, intensity: 0.55);
+      material.emissiveFactor = colorToHdrVec4(rimColor, intensity: 0.14);
     }
   }
 }
@@ -112,39 +112,39 @@ class CyberArenaStage {
   static CyberArenaStage attachTo(Scene scene) {
     // Stylized cyber-void gradient sky
     final sky = GradientSkySource(
-      zenithColor: vm.Vector3(0.015, 0.035, 0.11),
-      horizonColor: vm.Vector3(0.03, 0.12, 0.28),
-      groundColor: vm.Vector3(0.01, 0.02, 0.06),
+      zenithColor: vm.Vector3(0.015, 0.035, 0.10),
+      horizonColor: vm.Vector3(0.03, 0.10, 0.22),
+      groundColor: vm.Vector3(0.01, 0.02, 0.05),
       sunDirection: vm.Vector3(0.25, 0.72, 0.55),
-      sunColor: vm.Vector3(0.9, 1.5, 2.2),
+      sunColor: vm.Vector3(0.7, 1.0, 1.4),
       sunSharpness: 180.0,
     );
     scene.skybox = Skybox(sky);
 
-    // Crisp neon bloom + ACES tone mapping (lean shader path for smooth WebGL2 FPS)
+    // Subtle, controlled bloom so 3D geometry & silhouettes stay sharp
     scene.environmentSettings = EnvironmentSettings(
       toneMapping: ToneMappingMode.aces,
-      exposure: 1.12,
+      exposure: 1.0,
       bloomEnabled: true,
-      bloomThreshold: 0.95,
-      bloomIntensity: 0.30,
-      bloomScatter: 0.70,
+      bloomThreshold: 1.45,
+      bloomIntensity: 0.09,
+      bloomScatter: 0.42,
       vignetteEnabled: true,
-      vignetteIntensity: 0.22,
+      vignetteIntensity: 0.20,
     );
 
     scene.directionalLight = DirectionalLight(
       direction: vm.Vector3(-0.25, -1.0, 0.45),
       color: vm.Vector3(0.92, 0.96, 1.0),
-      intensity: 3.0,
+      intensity: 2.6,
       castsShadow: false,
     );
 
     // Single dark metallic deck chassis supporting all 18 elevated panels
     final deckMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF091224))
-      ..metallicFactor = 0.75
-      ..roughnessFactor = 0.32;
+      ..metallicFactor = 0.72
+      ..roughnessFactor = 0.35;
     scene.add(
       Node(
         name: 'arena_deck',
@@ -155,13 +155,13 @@ class CyberArenaStage {
       )..position = vm.Vector3(0, -0.09, 0),
     );
 
-    // Neon border frame beams (front and back rails)
+    // Subtle neon border frame beams (front and back rails)
     final cyanBeamMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFF00E5FF))
-      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 2.0);
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF00C8E6))
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00D4FF), intensity: 0.65);
     final redBeamMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFFFF2E63))
-      ..emissiveFactor = colorToHdrVec4(const Color(0xFFFF2E63), intensity: 2.0);
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFFE83A5E))
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFFFF2E63), intensity: 0.65);
 
     for (final zPos in [-2.38, 2.38]) {
       scene.add(
@@ -180,8 +180,8 @@ class CyberArenaStage {
       return List.generate(cols, (c) {
         final isLeft = c < 3;
         final mat = PhysicallyBasedMaterial()
-          ..metallicFactor = 0.42
-          ..roughnessFactor = 0.25;
+          ..metallicFactor = 0.38
+          ..roughnessFactor = 0.32;
 
         final panelRoot = Node(
           name: 'panel_${r}_$c',
@@ -207,9 +207,9 @@ class CyberArenaStage {
     // Instanced background cyber-network towers (1 draw call!)
     final towerMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF0E2346))
-      ..metallicFactor = 0.68
-      ..roughnessFactor = 0.28
-      ..emissiveFactor = colorToHdrVec4(const Color(0xFF0088CC), intensity: 0.28);
+      ..metallicFactor = 0.65
+      ..roughnessFactor = 0.32
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF0088CC), intensity: 0.08);
     final towersInstanced = InstancedMesh(
       geometry: CuboidGeometry(vm.Vector3(0.58, 1.0, 0.58)),
       material: towerMat,
@@ -231,10 +231,10 @@ class CyberArenaStage {
     }
     scene.add(Node(name: 'cyber_towers')..addComponent(InstancedMeshComponent(towersInstanced)));
 
-    // Instanced floating glowing data cubes (1 draw call!)
+    // Instanced floating data cubes (1 draw call!)
     final cubeMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFF00E5FF))
-      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 2.2);
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF00C8E6))
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00D4FF), intensity: 0.65);
     final cubeMesh = InstancedMesh(
       geometry: CuboidGeometry(vm.Vector3(0.32, 0.32, 0.32)),
       material: cubeMat,
@@ -296,38 +296,39 @@ class NaviStudioStage {
 
   static NaviStudioStage attachTo(Scene scene, Color accentColor) {
     final sky = GradientSkySource(
-      zenithColor: vm.Vector3(0.015, 0.035, 0.095),
-      horizonColor: vm.Vector3(0.04, 0.11, 0.24),
-      groundColor: vm.Vector3(0.01, 0.02, 0.05),
+      zenithColor: vm.Vector3(0.015, 0.032, 0.085),
+      horizonColor: vm.Vector3(0.035, 0.09, 0.19),
+      groundColor: vm.Vector3(0.01, 0.02, 0.045),
       sunDirection: vm.Vector3(0.3, 0.8, -0.5),
-      sunColor: vm.Vector3(0.8, 1.3, 1.9),
+      sunColor: vm.Vector3(0.6, 0.9, 1.2),
       sunSharpness: 160.0,
     );
     scene.skybox = Skybox(sky);
 
+    // Restrained studio bloom for clean metallic PBR shading without harsh glare
     scene.environmentSettings = EnvironmentSettings(
       toneMapping: ToneMappingMode.aces,
-      exposure: 1.12,
+      exposure: 1.0,
       bloomEnabled: true,
-      bloomThreshold: 0.95,
-      bloomIntensity: 0.30,
-      bloomScatter: 0.70,
+      bloomThreshold: 1.45,
+      bloomIntensity: 0.08,
+      bloomScatter: 0.40,
       vignetteEnabled: true,
-      vignetteIntensity: 0.22,
+      vignetteIntensity: 0.20,
     );
 
     scene.directionalLight = DirectionalLight(
       direction: vm.Vector3(-0.35, -0.85, 0.55),
       color: vm.Vector3(0.95, 0.98, 1.0),
-      intensity: 3.1,
+      intensity: 2.6,
       castsShadow: false,
     );
 
     final accentLight = PointLight(
       color: colorToLinearVec3(accentColor),
-      intensity: 8.5,
-      range: 9.0,
-      falloffExponent: 1.5,
+      intensity: 3.5,
+      range: 8.5,
+      falloffExponent: 1.7,
     );
     scene.add(
       Node(name: 'studio_rim_light')
@@ -341,9 +342,9 @@ class NaviStudioStage {
           PointLightComponent(
             PointLight(
               color: vm.Vector3(0.55, 0.78, 1.0),
-              intensity: 5.5,
-              range: 9.0,
-              falloffExponent: 1.5,
+              intensity: 3.2,
+              range: 8.5,
+              falloffExponent: 1.7,
             ),
           ),
         ),
@@ -352,17 +353,17 @@ class NaviStudioStage {
     // Sleek cyber pedestal
     final pedestalMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF0C182E))
-      ..metallicFactor = 0.78
-      ..roughnessFactor = 0.26;
+      ..metallicFactor = 0.75
+      ..roughnessFactor = 0.30;
     final trimMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF1A2C4E))
-      ..metallicFactor = 0.65
-      ..roughnessFactor = 0.35;
+      ..metallicFactor = 0.62
+      ..roughnessFactor = 0.38;
     final ringMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(accentColor)
-      ..emissiveFactor = colorToHdrVec4(accentColor, intensity: 2.2)
-      ..metallicFactor = 0.1
-      ..roughnessFactor = 0.2;
+      ..emissiveFactor = colorToHdrVec4(accentColor, intensity: 0.70)
+      ..metallicFactor = 0.15
+      ..roughnessFactor = 0.28;
 
     scene.add(
       Node(
@@ -383,7 +384,7 @@ class NaviStudioStage {
 
     final outerRing = Node(
       mesh: Mesh(
-        TorusGeometry(radius: 1.15, tubeRadius: 0.025, radialSegments: 32, tubularSegments: 12),
+        TorusGeometry(radius: 1.15, tubeRadius: 0.022, radialSegments: 32, tubularSegments: 12),
         ringMat,
       ),
     )..position = vm.Vector3(0, -0.01, 0);
@@ -391,7 +392,7 @@ class NaviStudioStage {
 
     final innerRing = Node(
       mesh: Mesh(
-        TorusGeometry(radius: 0.78, tubeRadius: 0.018, radialSegments: 28, tubularSegments: 10),
+        TorusGeometry(radius: 0.78, tubeRadius: 0.016, radialSegments: 28, tubularSegments: 10),
         ringMat,
       ),
     )..position = vm.Vector3(0, 0.01, 0);
@@ -400,7 +401,7 @@ class NaviStudioStage {
     // Floating holographic data crystals orbiting the pedestal
     final orbitCubes =
         <({Node node, double radius, double angle, double height})>[];
-    final crystalGeo = IcosphereGeometry(radius: 0.075, subdivisions: 0);
+    final crystalGeo = IcosphereGeometry(radius: 0.068, subdivisions: 0);
     for (var i = 0; i < 6; i++) {
       final angle = (i / 6.0) * math.pi * 2.0;
       final radius = 1.42 + (i.isEven ? 0.16 : 0.0);
@@ -423,7 +424,7 @@ class NaviStudioStage {
   void updateAccent(Color color) {
     accentLight.color = colorToLinearVec3(color);
     ringMaterial.baseColorFactor = colorToLinearVec4(color);
-    ringMaterial.emissiveFactor = colorToHdrVec4(color, intensity: 2.2);
+    ringMaterial.emissiveFactor = colorToHdrVec4(color, intensity: 0.70);
   }
 
   void animate(double elapsedSeconds) {

@@ -81,11 +81,9 @@ class _BattleProjectile {
     required this.vx,
     required this.vz,
     required this.damage,
-    required this.element,
     required this.life,
     this.piercing = false,
     this.crackPanel = false,
-    this.stunSeconds = 0.0,
     this.bounces = 0,
   });
 
@@ -97,11 +95,9 @@ class _BattleProjectile {
   double vx;
   double vz;
   final int damage;
-  final NaviElement element;
   double life;
   final bool piercing;
   final bool crackPanel;
-  final double stunSeconds;
   int bounces;
   bool hitTarget = false;
 }
@@ -112,23 +108,18 @@ class _DelayedTileStrike {
     required this.tiles,
     required this.delay,
     required this.damage,
-    required this.element,
     required this.color,
     this.crackPanel = false,
     this.stunSeconds = 0.0,
-    this.isMeteor = false,
-  }) : totalDelay = delay;
+  });
 
   final bool fromPlayer1;
   final List<({int row, int col})> tiles;
-  final double totalDelay;
   double delay;
   final int damage;
-  final NaviElement element;
   final Color color;
   final bool crackPanel;
   final double stunSeconds;
-  final bool isMeteor;
 }
 
 class _TransientVfx {
@@ -367,12 +358,11 @@ class NetBattleEngine {
     final dmg = charged
         ? f.profile.stats.chargeShotDamage
         : f.profile.stats.busterDamage;
-    final elem = charged ? f.profile.element : NaviElement.neutral;
-    final color = charged ? f.profile.element.glowColor : f.profile.glowColor;
+    final color = f.profile.glowColor;
 
     final mat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(color)
-      ..emissiveFactor = colorToHdrVec4(color, intensity: charged ? 3.8 : 2.5);
+      ..emissiveFactor = colorToHdrVec4(color, intensity: charged ? 1.45 : 0.95);
 
     final geo = charged
         ? SphereGeometry(radius: 0.28, segments: 16, rings: 12)
@@ -396,10 +386,8 @@ class NetBattleEngine {
         vx: dir * (charged ? 10.5 : 13.5),
         vz: 0.0,
         damage: dmg,
-        element: elem,
         life: 1.6,
         piercing: charged,
-        stunSeconds: (charged && elem == NaviElement.elec) ? 0.4 : 0.0,
       ),
     );
   }
@@ -441,7 +429,6 @@ class NetBattleEngine {
             tiles: tiles,
             delay: 0.22,
             damage: ex.basePower,
-            element: f.profile.element,
             color: f.profile.glowColor,
           ),
         );
@@ -453,7 +440,7 @@ class NetBattleEngine {
           final startZ = CyberArenaStage.rowToZ(f.row);
           final mat = PhysicallyBasedMaterial()
             ..baseColorFactor = colorToLinearVec4(f.profile.glowColor)
-            ..emissiveFactor = colorToHdrVec4(f.profile.glowColor, intensity: 4.0);
+            ..emissiveFactor = colorToHdrVec4(f.profile.glowColor, intensity: 1.5);
           final node = Node(mesh: Mesh(SphereGeometry(radius: 0.30, segments: 14, rings: 10), mat))
             ..position = vm.Vector3(startX, 0.96, startZ);
           scene.add(node);
@@ -467,7 +454,6 @@ class NetBattleEngine {
               vx: dir * 13.0,
               vz: 0,
               damage: (ex.basePower / 2.2).round(),
-              element: f.profile.element,
               life: 1.5,
               piercing: true,
             ),
@@ -489,7 +475,6 @@ class NetBattleEngine {
             ],
             delay: 0.18,
             damage: ex.basePower,
-            element: f.profile.element,
             color: const Color(0xFF00E5FF),
           ),
         );
@@ -513,7 +498,6 @@ class NetBattleEngine {
             tiles: chosen,
             delay: 0.55,
             damage: ex.basePower,
-            element: NaviElement.elec,
             color: const Color(0xFFFFEA00),
             stunSeconds: 0.75,
           ),
@@ -530,8 +514,7 @@ class NetBattleEngine {
             ],
             delay: 0.48,
             damage: ex.basePower,
-            element: f.profile.element,
-            color: f.profile.element.glowColor,
+            color: f.profile.glowColor,
             crackPanel: true,
           ),
         );
@@ -547,8 +530,8 @@ class NetBattleEngine {
       case ChipKind.projectile:
         f.busterRecoil = 1.0;
         final mat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(chip.element.glowColor)
-          ..emissiveFactor = colorToHdrVec4(chip.element.glowColor, intensity: 3.4);
+          ..baseColorFactor = colorToLinearVec4(chip.accentColor)
+          ..emissiveFactor = colorToHdrVec4(chip.accentColor, intensity: 1.3);
         final startX = CyberArenaStage.colToX(f.col) + dir * 0.5;
         final startZ = CyberArenaStage.rowToZ(f.row);
         final node = Node(
@@ -570,7 +553,6 @@ class NetBattleEngine {
             vx: dir * 14.5,
             vz: 0,
             damage: chip.damage,
-            element: chip.element,
             life: 1.5,
             piercing: chip.id == 'hi_cannon',
           ),
@@ -588,7 +570,6 @@ class NetBattleEngine {
               (row: 2, col: col),
             ],
             chip.damage,
-            chip.element,
             const Color(0xFF00E5FF),
           );
         }
@@ -602,7 +583,7 @@ class NetBattleEngine {
           }
         }
         _spawnSlashWave(f, const Color(0xFF69F0AE), scale: 1.25);
-        _applyInstantTileHit(f, tiles, chip.damage, chip.element, const Color(0xFF69F0AE));
+        _applyInstantTileHit(f, tiles, chip.damage, const Color(0xFF69F0AE));
       case ChipKind.crossBlade:
         f.swordSwing = 1.0;
         final tiles = <({int row, int col})>[];
@@ -617,7 +598,7 @@ class NetBattleEngine {
           tiles.add((row: f.row, col: c2));
         }
         _spawnSlashWave(f, const Color(0xFFE040FB), scale: 1.6);
-        _applyInstantTileHit(f, tiles, chip.damage, chip.element, const Color(0xFFE040FB));
+        _applyInstantTileHit(f, tiles, chip.damage, const Color(0xFFE040FB));
       case ChipKind.areaGrab:
         // Steal opponent's frontmost column (keeping at least 1 enemy column!)
         int? stealCol;
@@ -643,7 +624,7 @@ class NetBattleEngine {
               _ownerIsP1[r][stealCol] = f.isPlayer1;
               _spawnColumnFlash(r, stealCol, f.isPlayer1 ? const Color(0xFF00E5FF) : const Color(0xFFFF2E63));
             } else {
-              _dealDamage(f, target, chip.damage, NaviElement.neutral);
+              _dealDamage(f, target, chip.damage);
             }
           }
           _addPopup('AREA GRAB!', const Color(0xFF00E5FF), f.isPlayer1);
@@ -654,7 +635,7 @@ class NetBattleEngine {
         final startZ = CyberArenaStage.rowToZ(f.row);
         final mat = PhysicallyBasedMaterial()
           ..baseColorFactor = colorToLinearVec4(const Color(0xFFFF5722))
-          ..emissiveFactor = colorToHdrVec4(const Color(0xFFFF6D00), intensity: 3.6);
+          ..emissiveFactor = colorToHdrVec4(const Color(0xFFFF6D00), intensity: 1.35);
         final node = Node(
           mesh: Mesh(
             CylinderGeometry(bottomRadius: 0.42, topRadius: 0.14, height: 1.8, radialSegments: 14),
@@ -672,7 +653,6 @@ class NetBattleEngine {
             vx: dir * 7.8,
             vz: 0,
             damage: chip.damage,
-            element: NaviElement.heat,
             life: 1.8,
             piercing: true,
             crackPanel: true,
@@ -683,8 +663,8 @@ class NetBattleEngine {
         final startX = CyberArenaStage.colToX(f.col) + dir * 0.7;
         final startZ = CyberArenaStage.rowToZ(f.row);
         final mat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(const Color(0xFF00E5FF), alphaOverride: 0.78)
-          ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 2.8)
+          ..baseColorFactor = colorToLinearVec4(const Color(0xFF00E5FF), alphaOverride: 0.72)
+          ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 1.1)
           ..alphaMode = AlphaMode.blend;
         final node = Node(
           mesh: Mesh(CuboidGeometry(vm.Vector3(0.65, 1.0, 1.15)), mat),
@@ -700,7 +680,6 @@ class NetBattleEngine {
             vx: dir * 9.5,
             vz: 0,
             damage: chip.damage,
-            element: NaviElement.aqua,
             life: 1.6,
             piercing: true,
           ),
@@ -712,7 +691,6 @@ class NetBattleEngine {
             tiles: [(row: target.row, col: target.col)],
             delay: 0.45,
             damage: chip.damage,
-            element: NaviElement.elec,
             color: const Color(0xFFFFEA00),
             stunSeconds: 0.85,
           ),
@@ -725,7 +703,6 @@ class NetBattleEngine {
             tiles: [(row: f.row, col: targetCol)],
             delay: 0.25,
             damage: chip.damage,
-            element: NaviElement.wood,
             color: const Color(0xFF00E676),
           ),
         );
@@ -746,7 +723,7 @@ class NetBattleEngine {
         final startZ = CyberArenaStage.rowToZ(f.row);
         final mat = PhysicallyBasedMaterial()
           ..baseColorFactor = colorToLinearVec4(const Color(0xFFFFD600))
-          ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFEA00), intensity: 3.0);
+          ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFEA00), intensity: 1.2);
         final node = Node(
           mesh: Mesh(
             CylinderGeometry(bottomRadius: 0.34, topRadius: 0.34, height: 0.14, radialSegments: 18),
@@ -764,7 +741,6 @@ class NetBattleEngine {
             vx: dir * 7.5,
             vz: (_rng.nextBool() ? 1 : -1) * 5.2,
             damage: chip.damage,
-            element: NaviElement.neutral,
             life: 2.3,
             bounces: 3,
           ),
@@ -782,7 +758,6 @@ class NetBattleEngine {
             tiles: tiles,
             delay: 0.55,
             damage: chip.damage,
-            element: NaviElement.heat,
             color: const Color(0xFFFF5722),
             crackPanel: true,
           ),
@@ -805,10 +780,8 @@ class NetBattleEngine {
               tiles: [tile],
               delay: 0.45 + i * 0.22,
               damage: (chip.damage / 2.6).round(),
-              element: NaviElement.heat,
               color: const Color(0xFFFF3D00),
               crackPanel: true,
-              isMeteor: true,
             ),
           );
         }
@@ -819,7 +792,7 @@ class NetBattleEngine {
           beamTiles.add((row: f.row, col: c));
         }
         _spawnLaserBeam(f, const Color(0xFFE040FB));
-        _applyInstantTileHit(f, beamTiles, chip.damage, NaviElement.cyber, const Color(0xFFE040FB));
+        _applyInstantTileHit(f, beamTiles, chip.damage, const Color(0xFFE040FB));
     }
   }
 
@@ -827,7 +800,6 @@ class NetBattleEngine {
     FighterState attacker,
     List<({int row, int col})> tiles,
     int damage,
-    NaviElement element,
     Color vfxColor, {
     bool crackPanel = false,
     double stunSeconds = 0.0,
@@ -841,7 +813,7 @@ class NetBattleEngine {
       }
       if (!hit && target.row == t.row && target.col == t.col) {
         hit = true;
-        _dealDamage(attacker, target, damage, element, stunSeconds: stunSeconds);
+        _dealDamage(attacker, target, damage, stunSeconds: stunSeconds);
       }
     }
   }
@@ -849,8 +821,7 @@ class NetBattleEngine {
   void _dealDamage(
     FighterState attacker,
     FighterState defender,
-    int baseDamage,
-    NaviElement attackElement, {
+    int baseDamage, {
     double stunSeconds = 0.0,
   }) {
     if (battleOver || defender.isDefeated) return;
@@ -863,12 +834,11 @@ class NetBattleEngine {
         CyberArenaStage.gridToWorld(defender.row, defender.col, y: 0.9),
         const Color(0xFFE040FB),
       );
-      _dealDamage(defender, attacker, 110, NaviElement.cyber);
+      _dealDamage(defender, attacker, 110);
       return;
     }
 
-    final mult = attackElement.multiplierAgainst(defender.profile.element);
-    var totalDmg = (baseDamage * mult).round();
+    var totalDmg = baseDamage;
 
     if (defender.barrierHp > 0) {
       final absorbed = math.min(defender.barrierHp, totalDmg);
@@ -889,10 +859,9 @@ class NetBattleEngine {
     attacker.exGauge = (attacker.exGauge + 0.14).clamp(0.0, 1.0);
     defender.exGauge = (defender.exGauge + 0.10).clamp(0.0, 1.0);
 
-    final suffix = mult >= 1.9 ? ' SUPER!' : (mult > 1.1 ? '!' : '');
     _addPopup(
-      '-$totalDmg$suffix',
-      mult >= 1.9 ? const Color(0xFFFFEA00) : const Color(0xFFFF5252),
+      '-$totalDmg',
+      const Color(0xFFFF5252),
       defender.isPlayer1,
     );
 
@@ -915,8 +884,8 @@ class NetBattleEngine {
   void _spawnSlashWave(FighterState f, Color color, {double scale = 1.0}) {
     final dir = f.isPlayer1 ? 1.0 : -1.0;
     final mat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.82)
-      ..emissiveFactor = colorToHdrVec4(color, intensity: 3.4)
+      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.72)
+      ..emissiveFactor = colorToHdrVec4(color, intensity: 1.25)
       ..alphaMode = AlphaMode.blend;
     final node = Node(
       mesh: Mesh(CuboidGeometry(vm.Vector3(0.18 * scale, 1.35 * scale, 2.2 * scale)), mat),
@@ -940,15 +909,15 @@ class NetBattleEngine {
 
   void _spawnColumnFlash(int row, int col, Color color) {
     final mat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.72)
-      ..emissiveFactor = colorToHdrVec4(color, intensity: 3.4)
+      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.58)
+      ..emissiveFactor = colorToHdrVec4(color, intensity: 1.2)
       ..alphaMode = AlphaMode.blend;
     final node = Node(
       mesh: Mesh(
-        CylinderGeometry(bottomRadius: 0.45, topRadius: 0.22, height: 2.6, radialSegments: 14),
+        CylinderGeometry(bottomRadius: 0.42, topRadius: 0.20, height: 2.3, radialSegments: 14),
         mat,
       ),
-    )..position = CyberArenaStage.gridToWorld(row, col, y: 1.35);
+    )..position = CyberArenaStage.gridToWorld(row, col, y: 1.25);
     scene.add(node);
     _vfxList.add(
       _TransientVfx(
@@ -964,12 +933,12 @@ class NetBattleEngine {
 
   void _spawnRingBurst(vm.Vector3 pos, Color color) {
     final mat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.85)
-      ..emissiveFactor = colorToHdrVec4(color, intensity: 3.2)
+      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.75)
+      ..emissiveFactor = colorToHdrVec4(color, intensity: 1.2)
       ..alphaMode = AlphaMode.blend;
     final node = Node(
       mesh: Mesh(
-        TorusGeometry(radius: 0.55, tubeRadius: 0.06, radialSegments: 22, tubularSegments: 10),
+        TorusGeometry(radius: 0.55, tubeRadius: 0.055, radialSegments: 22, tubularSegments: 10),
         mat,
       ),
     )..position = pos;
@@ -989,12 +958,12 @@ class NetBattleEngine {
   void _spawnLaserBeam(FighterState f, Color color) {
     final dir = f.isPlayer1 ? 1.0 : -1.0;
     final mat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.88)
-      ..emissiveFactor = colorToHdrVec4(color, intensity: 4.5)
+      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.78)
+      ..emissiveFactor = colorToHdrVec4(color, intensity: 1.55)
       ..alphaMode = AlphaMode.blend;
     final node = Node(
       mesh: Mesh(
-        CylinderGeometry(bottomRadius: 0.28, topRadius: 0.28, height: 8.0, radialSegments: 16),
+        CylinderGeometry(bottomRadius: 0.24, topRadius: 0.24, height: 8.0, radialSegments: 16),
         mat,
       ),
     )
@@ -1168,7 +1137,7 @@ class NetBattleEngine {
           (p.x - target.visualX).abs() < 0.65 &&
           (p.z - target.visualZ).abs() < 0.68) {
         p.hitTarget = true;
-        _dealDamage(attacker, target, p.damage, p.element, stunSeconds: p.stunSeconds);
+        _dealDamage(attacker, target, p.damage);
         if (p.crackPanel && _panelStates[target.row][target.col] == PanelState.normal) {
           _panelStates[target.row][target.col] = PanelState.cracked;
         }
@@ -1214,7 +1183,6 @@ class NetBattleEngine {
           attacker,
           s.tiles,
           s.damage,
-          s.element,
           s.color,
           crackPanel: s.crackPanel,
           stunSeconds: s.stunSeconds,

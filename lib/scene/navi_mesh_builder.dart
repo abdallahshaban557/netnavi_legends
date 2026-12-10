@@ -177,7 +177,7 @@ class NaviRig {
 
     // Hit flash highlight on root node (uses flutter_scene native outline/emissive)
     if (hitFlash > 0.05) {
-      final flashVec = vm.Vector4(3.2 * hitFlash, 0.8 * hitFlash, 0.8 * hitFlash, 1.0);
+      final flashVec = vm.Vector4(1.4 * hitFlash, 0.35 * hitFlash, 0.35 * hitFlash, 1.0);
       for (final m in armorMaterials) {
         m.emissiveFactor = flashVec;
       }
@@ -188,8 +188,8 @@ class NaviRig {
       }
     }
 
-    // Pulse emissive core slightly brighter when charging or celebrating
-    final glowBoost = 2.0 + chargeRatio * 2.5 + (emote == NaviEmote.focusSync ? 1.2 : 0.0);
+    // Subtle emissive accent pulse (restrained so details stay crisp)
+    final glowBoost = 0.72 + chargeRatio * 0.75 + (emote == NaviEmote.focusSync ? 0.35 : 0.0);
     final hdr = colorToHdrVec4(baseGlowColor, intensity: glowBoost);
     for (final gm in glowMaterials) {
       gm.emissiveFactor = hdr;
@@ -224,8 +224,8 @@ class NaviMeshBuilder {
     final glowMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(profile.glowColor)
       ..metallicFactor = 0.1
-      ..roughnessFactor = 0.2
-      ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 2.3);
+      ..roughnessFactor = 0.25
+      ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.75);
 
     final accentWhiteMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFFE6F0FA))
@@ -628,8 +628,8 @@ class NaviMeshBuilder {
         }
       case BackModuleStyle.holoWings:
         final wingMat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.55)
-          ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 1.9)
+          ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.50)
+          ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.65)
           ..alphaMode = AlphaMode.blend
           ..metallicFactor = 0.0
           ..roughnessFactor = 0.2;
@@ -713,8 +713,8 @@ class NaviMeshBuilder {
 
     // ---- TRANSPARENT BARRIER DOME & CHARGE AURA ----
     final barrierMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFF00F0FF), alphaOverride: 0.28)
-      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 1.6)
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF00F0FF), alphaOverride: 0.22)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 0.65)
       ..alphaMode = AlphaMode.blend
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.15;
@@ -728,11 +728,11 @@ class NaviMeshBuilder {
     root.add(barrierNode);
 
     final auraMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(profile.element.glowColor, alphaOverride: 0.50)
-      ..emissiveFactor = colorToHdrVec4(profile.element.glowColor, intensity: 3.0)
+      ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.42)
+      ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.95)
       ..alphaMode = AlphaMode.blend
       ..metallicFactor = 0.0
-      ..roughnessFactor = 0.1;
+      ..roughnessFactor = 0.15;
 
     final chargeAuraNode = Node(name: 'charge_aura')
       ..position = vm.Vector3(0, 0.85, 0)

@@ -87,7 +87,7 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(active.element.icon, size: 15, color: active.glowColor),
+                    Icon(Icons.smart_toy, size: 15, color: active.glowColor),
                     const SizedBox(width: 6),
                     Text(
                       'FIGHTER: ${active.name} (${active.stats.maxHp} HP)',
@@ -184,7 +184,7 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
                     border: Border.all(color: entry.navi.glowColor),
                   ),
                   child: Icon(
-                    entry.navi.element.icon,
+                    entry.navi.exAbility.icon,
                     color: entry.navi.glowColor,
                     size: 28,
                   ),
@@ -205,15 +205,15 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: entry.navi.element.deepColor.withValues(alpha: 0.5),
+                              color: entry.navi.primaryColor.withValues(alpha: 0.35),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              'TIER ${entry.tier} • ${entry.navi.element.label.toUpperCase()}',
+                              'TIER ${entry.tier}',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
-                                color: entry.navi.element.glowColor,
+                                color: entry.navi.glowColor,
                               ),
                             ),
                           ),
@@ -408,7 +408,7 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
                   for (final n in allFighters)
                     ChoiceChip(
                       selected: selectedP2.id == n.id,
-                      avatar: Icon(n.element.icon, size: 15, color: n.glowColor),
+                      avatar: Icon(Icons.smart_toy, size: 15, color: n.glowColor),
                       label: Text('${n.name} (${n.stats.maxHp} HP)'),
                       onSelected: (_) => setState(() => _p2SelectedNaviId = n.id),
                     ),
@@ -456,7 +456,7 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
                     ),
                   ),
                   Text(
-                    'Spend Zenny earned from NetBattles or PET Assistant Tasks to unlock Mega & Giga Chips!',
+                    'Spend Zenny earned from NetBattles or Focus Sync to unlock Mega & Giga Chips!',
                     style: TextStyle(color: Colors.white60, fontSize: 12),
                   ),
                 ],
@@ -496,10 +496,10 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: chip.element.deepColor.withValues(alpha: 0.4),
+                    color: chip.accentColor.withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(chip.icon, color: chip.element.glowColor),
+                  child: Icon(chip.icon, color: chip.accentColor),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
