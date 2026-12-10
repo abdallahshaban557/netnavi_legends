@@ -18,8 +18,15 @@ class LoftRing {
     this.superellipse = 2.0,
     this.frontRidge = 0.0,
     this.backRidge = 0.0,
+    this.frontCleft = 0.0,
+    this.backCleft = 0.0,
+    this.frontBilateral = 0.0,
+    this.backBilateral = 0.0,
+    this.tiltZ = 0.0,
+    this.tiltX = 0.0,
     this.sidePinch = 0.0,
     this.hardEdge = false,
+    this.contourFn,
   })  : rzFront = rzFront ?? rz ?? rx,
         rzBack = rzBack ?? rz ?? rx;
 
@@ -35,17 +42,38 @@ class LoftRing {
   /// `1.3..1.7` = sharp faceted diamond/keel.
   final double superellipse;
 
-  /// Extra forward keel/ridge protrusion along `+Z` (sternum, shin crest, brow).
+  /// Extra forward keel/ridge protrusion along `+Z` (sternum, shin crest, brow, nose).
   final double frontRidge;
 
   /// Extra rear dorsal ridge protrusion along `-Z` (spine, calf ridge).
   final double backRidge;
+
+  /// Inward vertical groove along `+Z` centerline (sternum cleft, linea alba).
+  final double frontCleft;
+
+  /// Inward vertical groove along `-Z` centerline (spinal furrow, Achilles groove).
+  final double backCleft;
+
+  /// Twin symmetrical forward muscle domes around `±40°` (pectorals, cheekbones, quads).
+  final double frontBilateral;
+
+  /// Twin symmetrical rear muscle domes around `±140°` (scapulae, glutes, calf heads).
+  final double backBilateral;
+
+  /// Slopes the ring vertically front-to-back (`+` raises front, `-` dips front).
+  final double tiltZ;
+
+  /// Slopes the ring vertically left-to-right (`+` raises +X side).
+  final double tiltX;
 
   /// Optional lateral flattening/pinching on the flanks.
   final double sidePinch;
 
   /// If true, splits vertex normals at this ring to create a crisp armor seam.
   final bool hardEdge;
+
+  /// Optional custom radial multiplier `(theta) -> scale` for detailed facial/organic sculpting.
+  final double Function(double theta)? contourFn;
 }
 
 /// Procedural hard-surface & anatomical 3D mesh builders for `flutter_scene`.
@@ -81,8 +109,9 @@ class SculptedGeometry {
         final cz = c.sign * math.pow(c.abs(), exp).toDouble();
 
         final rz = c >= 0 ? r.rzFront : r.rzBack;
-        var x = r.xOffset + sx * r.rx;
-        var z = r.zOffset + cz * rz;
+        final contourScale = r.contourFn != null ? r.contourFn!(theta) : 1.0;
+        var x = r.xOffset + sx * r.rx * contourScale;
+        var z = r.zOffset + cz * rz * contourScale;
 
         if (r.frontRidge != 0.0 && c > 0.0) {
           z += r.frontRidge * math.pow(c, 3.0).toDouble();
@@ -90,10 +119,31 @@ class SculptedGeometry {
         if (r.backRidge != 0.0 && c < 0.0) {
           z -= r.backRidge * math.pow(-c, 3.0).toDouble();
         }
+        if (r.frontCleft != 0.0 && c > 0.0) {
+          // Sharp central sternum/ab furrow along +Z
+          z -= r.frontCleft * math.pow(c, 5.0).toDouble();
+        }
+        if (r.backCleft != 0.0 && c < 0.0) {
+          // Anatomical spinal/calf furrow along -Z
+          z += r.backCleft * math.pow(-c, 4.0).toDouble();
+        }
+        if (r.frontBilateral != 0.0 && c > 0.0) {
+          // Twin symmetrical domes (pectorals, cheekbones, quads) peaking around ±42°
+          final lobe = c * s * s * 2.6;
+          z += r.frontBilateral * lobe;
+          x += s.sign * r.frontBilateral * 0.25 * lobe;
+        }
+        if (r.backBilateral != 0.0 && c < 0.0) {
+          // Twin rear domes (scapulae, glutes, calf heads) peaking around ±138°
+          final lobe = (-c) * s * s * 2.6;
+          z -= r.backBilateral * lobe;
+          x += s.sign * r.backBilateral * 0.25 * lobe;
+        }
         if (r.sidePinch != 0.0) {
           x *= 1.0 - r.sidePinch * (c * c);
         }
-        pts.add(vm.Vector3(x, r.y, z));
+        final yPos = r.y + cz * r.tiltZ + sx * r.tiltX;
+        pts.add(vm.Vector3(x, yPos, z));
       }
       return pts;
     }
@@ -199,22 +249,23 @@ class SculptedGeometry {
     int segments = 16,
   }) {
     final halfH = height * 0.5;
-    final bY = bevel.clamp(0.002, halfH * 0.42);
-    final bX = bevel.clamp(0.002, width * 0.25);
-    final bZ = bevel.clamp(0.002, depth * 0.28);
+    final bY = math.min(math.max(bevel, 0.0005), halfH * 0.42);
+    final bX = math.min(math.max(bevel, 0.0005), width * 0.25);
+    final bZ = math.min(math.max(bevel, 0.0005), depth * 0.28);
 
     final botRx = width * 0.5;
     final botRz = depth * 0.5;
     final topRx = (width * topWidthScale) * 0.5;
     final topRz = (depth * topDepthScale) * 0.5;
+    double inset(double r, double b) => math.max(r * 0.25, r - b);
 
     return loft(
       [
         LoftRing(
           y: -halfH,
-          rx: (botRx - bX).clamp(0.004, botRx),
-          rzFront: (botRz - bZ).clamp(0.004, botRz),
-          rzBack: (botRz - bZ).clamp(0.004, botRz),
+          rx: inset(botRx, bX),
+          rzFront: inset(botRz, bZ),
+          rzBack: inset(botRz, bZ),
           superellipse: superellipse,
           frontRidge: frontCurve * 0.65,
         ),
@@ -237,9 +288,9 @@ class SculptedGeometry {
         ),
         LoftRing(
           y: halfH,
-          rx: (topRx - bX).clamp(0.004, topRx),
-          rzFront: (topRz - bZ).clamp(0.004, topRz),
-          rzBack: (topRz - bZ).clamp(0.004, topRz),
+          rx: inset(topRx, bX),
+          rzFront: inset(topRz, bZ),
+          rzBack: inset(topRz, bZ),
           zOffset: topZOffset,
           superellipse: superellipse,
           frontRidge: frontCurve * 0.65,
@@ -281,8 +332,8 @@ class SculptedGeometry {
 
     final halfH = height * 0.5;
     final halfArc = arcRadians * 0.5;
-    final innerRx = (radiusX - thickness).clamp(0.01, radiusX);
-    final innerRz = (radiusZ - thickness).clamp(0.01, radiusZ);
+    final innerRx = math.max(radiusX * 0.15, radiusX - thickness);
+    final innerRz = math.max(radiusZ * 0.15, radiusZ - thickness);
 
     vm.Vector3 pt(double t, double yNorm, bool outer) {
       final a = -halfArc + t * arcRadians;
@@ -360,6 +411,146 @@ class SculptedGeometry {
     );
   }
 
+  /// Builds a compound double-curved sculpted armor shell with vertical profile
+  /// bowing, tapered arc width, and solid thickness (ideal for layered chest
+  /// plates, deltoid pauldrons, bicep/forearm guards, and contoured shin greaves).
+  ///
+  /// Centered on `+Z` (`theta = 0`).
+  static MeshGeometry armorShell({
+    required double radiusX,
+    required double radiusZ,
+    required double height,
+    required double thickness,
+    double arcBottom = math.pi * 0.50,
+    double arcMid = math.pi * 0.68,
+    double arcTop = math.pi * 0.52,
+    double bulgeMid = 0.018,
+    double bottomScale = 0.90,
+    double topScale = 0.94,
+    double yBowBottom = -0.015,
+    double yBowTop = 0.015,
+    double centerRidge = 0.012,
+    int arcSegments = 16,
+    int heightSegments = 6,
+  }) {
+    final positions = <double>[];
+    final texCoords = <double>[];
+    final indices = <int>[];
+
+    int pushVert(vm.Vector3 p, double u, double v) {
+      final idx = positions.length ~/ 3;
+      positions
+        ..add(p.x)
+        ..add(p.y)
+        ..add(p.z);
+      texCoords
+        ..add(u)
+        ..add(v);
+      return idx;
+    }
+
+    final halfH = height * 0.5;
+    vm.Vector3 sample(double u, double v, bool outer) {
+      // Quadratic interpolation of arc width & radial bulge along vertical v in [0..1]
+      final w0 = (1.0 - v) * (1.0 - v);
+      final w1 = 2.0 * (1.0 - v) * v;
+      final w2 = v * v;
+      final arc = arcBottom * w0 + arcMid * w1 + arcTop * w2;
+      final rScale = bottomScale * w0 + 1.0 * w1 + topScale * w2;
+      final dome = math.sin(v * math.pi) * bulgeMid;
+
+      final a = (-0.5 + u) * arc;
+      final s = math.sin(a);
+      final c = math.cos(a);
+      // Taper thickness smoothly near left/right edges for sleek chamfered plate feel
+      final edgeFactor = math.sin(u * math.pi).clamp(0.35, 1.0);
+      final ridge = outer ? centerRidge * math.pow(math.max(0.0, c), 4.0).toDouble() * math.sin(v * math.pi) : 0.0;
+      final tOff = outer ? 0.0 : -thickness * edgeFactor;
+
+      final rx = (radiusX * rScale + dome + tOff).clamp(0.008, 10.0);
+      final rz = (radiusZ * rScale + dome + ridge + tOff).clamp(0.008, 10.0);
+      final yBow = yBowBottom * (1.0 - v) + yBowTop * v;
+      final centerU = 1.0 - (2.0 * u - 1.0) * (2.0 * u - 1.0);
+      final y = (v * 2.0 - 1.0) * halfH + yBow * centerU;
+      return vm.Vector3(s * rx, y, c * rz);
+    }
+
+    void addQuad(vm.Vector3 p0, vm.Vector3 p1, vm.Vector3 p2, vm.Vector3 p3) {
+      final i0 = pushVert(p0, 0, 0);
+      final i1 = pushVert(p1, 1, 0);
+      final i2 = pushVert(p2, 1, 1);
+      final i3 = pushVert(p3, 0, 1);
+      indices
+        ..add(i0)
+        ..add(i1)
+        ..add(i2)
+        ..add(i0)
+        ..add(i2)
+        ..add(i3);
+    }
+
+    final outerGrid = List.generate(
+      heightSegments + 1,
+      (j) => List.generate(
+        arcSegments + 1,
+        (i) => pushVert(sample(i / arcSegments, j / heightSegments, true), i / arcSegments, j / heightSegments),
+      ),
+    );
+    final innerGrid = List.generate(
+      heightSegments + 1,
+      (j) => List.generate(
+        arcSegments + 1,
+        (i) => pushVert(sample(i / arcSegments, j / heightSegments, false), i / arcSegments, j / heightSegments),
+      ),
+    );
+
+    for (var j = 0; j < heightSegments; j++) {
+      for (var i = 0; i < arcSegments; i++) {
+        // Outer face (outward CCW)
+        indices
+          ..add(outerGrid[j][i])
+          ..add(outerGrid[j][i + 1])
+          ..add(outerGrid[j + 1][i + 1])
+          ..add(outerGrid[j][i])
+          ..add(outerGrid[j + 1][i + 1])
+          ..add(outerGrid[j + 1][i]);
+        // Inner face (inward CCW)
+        indices
+          ..add(innerGrid[j][i + 1])
+          ..add(innerGrid[j][i])
+          ..add(innerGrid[j + 1][i])
+          ..add(innerGrid[j][i + 1])
+          ..add(innerGrid[j + 1][i])
+          ..add(innerGrid[j + 1][i + 1]);
+      }
+    }
+
+    // Crisp rim walls around all 4 edges
+    for (var i = 0; i < arcSegments; i++) {
+      final u0 = i / arcSegments;
+      final u1 = (i + 1) / arcSegments;
+      // Top rim
+      addQuad(sample(u0, 1.0, true), sample(u1, 1.0, true), sample(u1, 1.0, false), sample(u0, 1.0, false));
+      // Bottom rim
+      addQuad(sample(u1, 0.0, true), sample(u0, 0.0, true), sample(u0, 0.0, false), sample(u1, 0.0, false));
+    }
+    for (var j = 0; j < heightSegments; j++) {
+      final v0 = j / heightSegments;
+      final v1 = (j + 1) / heightSegments;
+      // Left edge
+      addQuad(sample(0.0, v0, false), sample(0.0, v0, true), sample(0.0, v1, true), sample(0.0, v1, false));
+      // Right edge
+      addQuad(sample(1.0, v0, true), sample(1.0, v0, false), sample(1.0, v1, false), sample(1.0, v1, true));
+    }
+
+    return MeshGeometry.fromArrays(
+      positions: Float32List.fromList(positions),
+      texCoords: Float32List.fromList(texCoords),
+      indices: indices,
+      retainCpuData: false,
+    );
+  }
+
   /// Builds a sculpted, tapered, swept wing/blade foil with sharp beveled edges.
   static MeshGeometry sweptBlade({
     required double length,
@@ -370,7 +561,7 @@ class SculptedGeometry {
     double sweepZ = 0.0,
   }) {
     // Loft along Y (length) with diamond/airfoil cross-section!
-    final tipT = (thickness * 0.25).clamp(0.004, thickness);
+    final tipT = math.max(0.001, thickness * 0.25);
     return loft(
       [
         LoftRing(
