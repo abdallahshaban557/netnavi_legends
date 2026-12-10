@@ -1,0 +1,1258 @@
+import 'dart:math' as math;
+import 'package:flutter_scene/scene.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+import 'package:netnavi_legends/models/battle_chips.dart';
+import 'package:netnavi_legends/models/navi_models.dart';
+import 'package:netnavi_legends/scene/cyber_arena_builder.dart';
+import 'package:netnavi_legends/scene/navi_mesh_builder.dart';
+
+class CombatPopup {
+  CombatPopup({
+    required this.id,
+    required this.text,
+    required this.color,
+    required this.isLeftSide,
+    this.age = 0.0,
+  });
+
+  final int id;
+  final String text;
+  final Color color;
+  final bool isLeftSide;
+  double age;
+}
+
+class FighterState {
+  FighterState({
+    required this.profile,
+    required this.isPlayer1,
+    required this.row,
+    required this.col,
+    required this.rig,
+  })  : hp = profile.stats.maxHp,
+        maxHp = profile.stats.maxHp,
+        visualX = CyberArenaStage.colToX(col),
+        visualZ = CyberArenaStage.rowToZ(row);
+
+  final NetNaviProfile profile;
+  final bool isPlayer1;
+  final NaviRig rig;
+
+  int row;
+  int col;
+  double visualX;
+  double visualZ;
+  double moveDash = 0.0;
+  double dashDirX = 0.0;
+
+  int hp;
+  final int maxHp;
+  int barrierHp = 0;
+  double reflectorTimer = 0.0;
+  double stunTimer = 0.0;
+  double invulnTimer = 0.0;
+
+  double moveCooldown = 0.0;
+  double busterCooldown = 0.0;
+  double busterRecoil = 0.0;
+  double swordSwing = 0.0;
+  double hitFlash = 0.0;
+
+  bool charging = false;
+  double chargeTime = 0.0;
+  double exGauge = 0.35; // 0..1
+
+  final List<BattleChip> chipQueue = [];
+  final List<BattleChip> drawPile = [];
+
+  double get chargeRatio =>
+      (chargeTime / profile.stats.chargeDuration).clamp(0.0, 1.0);
+  bool get isDefeated => hp <= 0;
+}
+
+class _BattleProjectile {
+  _BattleProjectile({
+    required this.node,
+    required this.fromPlayer1,
+    required this.row,
+    required this.x,
+    required this.z,
+    required this.vx,
+    required this.vz,
+    required this.damage,
+    required this.element,
+    required this.life,
+    this.piercing = false,
+    this.crackPanel = false,
+    this.stunSeconds = 0.0,
+    this.bounces = 0,
+  });
+
+  final Node node;
+  final bool fromPlayer1;
+  int row;
+  double x;
+  double z;
+  double vx;
+  double vz;
+  final int damage;
+  final NaviElement element;
+  double life;
+  final bool piercing;
+  final bool crackPanel;
+  final double stunSeconds;
+  int bounces;
+  bool hitTarget = false;
+}
+
+class _DelayedTileStrike {
+  _DelayedTileStrike({
+    required this.fromPlayer1,
+    required this.tiles,
+    required this.delay,
+    required this.damage,
+    required this.element,
+    required this.color,
+    this.crackPanel = false,
+    this.stunSeconds = 0.0,
+    this.isMeteor = false,
+  }) : totalDelay = delay;
+
+  final bool fromPlayer1;
+  final List<({int row, int col})> tiles;
+  final double totalDelay;
+  double delay;
+  final int damage;
+  final NaviElement element;
+  final Color color;
+  final bool crackPanel;
+  final double stunSeconds;
+  final bool isMeteor;
+}
+
+class _TransientVfx {
+  _TransientVfx({
+    required this.node,
+    required this.life,
+    required this.maxLife,
+    required this.riseSpeed,
+    required this.expandRate,
+    required this.spinRate,
+  });
+
+  final Node node;
+  double life;
+  final double maxLife;
+  final double riseSpeed;
+  final double expandRate;
+  final double spinRate;
+}
+
+/// Real-time 6×3 Grid Mega Man Battle Network Combat Engine driving a live
+/// `flutter_scene` [Scene]. Supports both **1P vs AI** and **Local 2P PvP**.
+class NetBattleEngine {
+  NetBattleEngine({
+    required this.scene,
+    required this.stage,
+    required NetNaviProfile player1Profile,
+    required NetNaviProfile player2Profile,
+    required this.isLocalPvp,
+    this.aiDifficulty = 2,
+  }) {
+    // Territory ownership: left 3 columns belong to Player 1, right 3 to Player 2
+    _ownerIsP1 = List.generate(
+      CyberArenaStage.rows,
+      (_) => List.generate(CyberArenaStage.cols, (c) => c < 3),
+    );
+    _panelStates = List.generate(
+      CyberArenaStage.rows,
+      (_) => List.generate(CyberArenaStage.cols, (_) => PanelState.normal),
+    );
+    _panelWarnings = List.generate(
+      CyberArenaStage.rows,
+      (_) => List.generate(CyberArenaStage.cols, (_) => 0.0),
+    );
+
+    final rig1 = NaviMeshBuilder.build(player1Profile);
+    rig1.root.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi / 2);
+    scene.add(rig1.root);
+
+    final rig2 = NaviMeshBuilder.build(player2Profile);
+    rig2.root.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -math.pi / 2);
+    scene.add(rig2.root);
+
+    p1 = FighterState(
+      profile: player1Profile,
+      isPlayer1: true,
+      row: 1,
+      col: 1,
+      rig: rig1,
+    );
+    p2 = FighterState(
+      profile: player2Profile,
+      isPlayer1: false,
+      row: 1,
+      col: 4,
+      rig: rig2,
+    );
+
+    _refillDrawPile(p1);
+    _refillDrawPile(p2);
+
+    // Give both Navis 3 starter chips immediately so combat feels explosive right away!
+    for (var i = 0; i < 3; i++) {
+      if (p1.drawPile.isNotEmpty) p1.chipQueue.add(p1.drawPile.removeLast());
+      if (p2.drawPile.isNotEmpty) p2.chipQueue.add(p2.drawPile.removeLast());
+    }
+
+    p1.rig.root.position = CyberArenaStage.gridToWorld(p1.row, p1.col);
+    p2.rig.root.position = CyberArenaStage.gridToWorld(p2.row, p2.col);
+    _refreshHandOffer();
+  }
+
+  final Scene scene;
+  final CyberArenaStage stage;
+  final bool isLocalPvp;
+  final int aiDifficulty;
+
+  late final FighterState p1;
+  late final FighterState p2;
+
+  late final List<List<bool>> _ownerIsP1;
+  late final List<List<PanelState>> _panelStates;
+  late final List<List<double>> _panelWarnings;
+
+  final List<_BattleProjectile> _projectiles = [];
+  final List<_DelayedTileStrike> _delayedStrikes = [];
+  final List<_TransientVfx> _vfxList = [];
+  final List<CombatPopup> popups = [];
+  final math.Random _rng = math.Random();
+
+  double elapsed = 0.0;
+  double customGauge = 0.55; // Fills to 1.0 in ~6.5s
+  bool paused = false;
+  bool battleOver = false;
+  bool? player1Won;
+
+  String bannerText = 'BATTLE ROUTINE, SET! EXECUTE!';
+  double bannerTimer = 2.4;
+
+  // Chip Select hand (5 random chips from P1's folder)
+  List<BattleChip> customHand = [];
+
+  // AI timers
+  double _aiMoveTimer = 0.6;
+  double _aiFireTimer = 0.9;
+  double _aiChipTimer = 2.8;
+  int _popupSeq = 0;
+
+  void _refillDrawPile(FighterState f) {
+    final ids = f.profile.chipFolder.isNotEmpty
+        ? f.profile.chipFolder
+        : NetNaviProfile.defaultStarterFolder;
+    f.drawPile
+      ..clear()
+      ..addAll(ids.map(BattleChipCatalog.byId));
+    f.drawPile.shuffle(_rng);
+  }
+
+  void _refreshHandOffer() {
+    customHand = [];
+    for (var i = 0; i < 5; i++) {
+      if (p1.drawPile.isEmpty) _refillDrawPile(p1);
+      customHand.add(p1.drawPile.removeLast());
+    }
+  }
+
+  bool get isCustomReady => customGauge >= 1.0 && !battleOver;
+
+  void openCustomChipScreen() {
+    if (!isCustomReady) return;
+    paused = true;
+    _refreshHandOffer();
+  }
+
+  void confirmSelectedChips(List<BattleChip> selected) {
+    if (selected.isNotEmpty) {
+      p1.chipQueue
+        ..clear()
+        ..addAll(selected);
+    }
+    // In 2P PvP, also top up P2's chip queue on each Custom cycle so it stays fair!
+    if (isLocalPvp) {
+      p2.chipQueue.clear();
+      for (var i = 0; i < 3; i++) {
+        if (p2.drawPile.isEmpty) _refillDrawPile(p2);
+        p2.chipQueue.add(p2.drawPile.removeLast());
+      }
+    }
+    customGauge = 0.0;
+    paused = false;
+    _showBanner('CHIPS LOADED! EXECUTE!');
+  }
+
+  void _showBanner(String text, {double duration = 1.6}) {
+    bannerText = text;
+    bannerTimer = duration;
+  }
+
+  void _addPopup(String text, Color color, bool isLeft) {
+    popups.add(
+      CombatPopup(
+        id: _popupSeq++,
+        text: text,
+        color: color,
+        isLeftSide: isLeft,
+      ),
+    );
+    if (popups.length > 8) popups.removeAt(0);
+  }
+
+  // ---- INPUT ACTIONS ----
+
+  void moveFighter(FighterState f, int dRow, int dCol) {
+    if (paused || battleOver || f.isDefeated || f.stunTimer > 0) return;
+    if (f.moveCooldown > 0) return;
+
+    final nextRow = (f.row + dRow).clamp(0, CyberArenaStage.rows - 1);
+    final nextCol = (f.col + dCol).clamp(0, CyberArenaStage.cols - 1);
+    if (nextRow == f.row && nextCol == f.col) return;
+
+    // Must own target panel and panel must not be broken!
+    if (_ownerIsP1[nextRow][nextCol] != f.isPlayer1) return;
+    if (_panelStates[nextRow][nextCol] == PanelState.broken) return;
+
+    // Leaving a cracked panel breaks it behind you (classic Battle Network!)
+    if (_panelStates[f.row][f.col] == PanelState.cracked) {
+      _panelStates[f.row][f.col] = PanelState.broken;
+    }
+
+    f.dashDirX = (nextCol - f.col).toDouble();
+    f.row = nextRow;
+    f.col = nextCol;
+    f.moveCooldown = f.profile.stats.moveCooldown;
+    f.moveDash = 1.0;
+  }
+
+  void setCharging(FighterState f, bool isCharging) {
+    if (paused || battleOver || f.isDefeated) {
+      f.charging = false;
+      f.chargeTime = 0.0;
+      return;
+    }
+    if (isCharging) {
+      if (!f.charging) {
+        // Immediate tap shot!
+        fireBuster(f, charged: false);
+      }
+      f.charging = true;
+    } else {
+      if (f.charging && f.chargeRatio >= 0.88) {
+        fireBuster(f, charged: true);
+      }
+      f.charging = false;
+      f.chargeTime = 0.0;
+    }
+  }
+
+  void fireBuster(FighterState f, {bool charged = false}) {
+    if (paused || battleOver || f.isDefeated || f.stunTimer > 0) return;
+    if (!charged && f.busterCooldown > 0) return;
+
+    f.busterCooldown = f.profile.stats.busterCooldown;
+    f.busterRecoil = 1.0;
+
+    final dir = f.isPlayer1 ? 1.0 : -1.0;
+    final dmg = charged
+        ? f.profile.stats.chargeShotDamage
+        : f.profile.stats.busterDamage;
+    final elem = charged ? f.profile.element : NaviElement.neutral;
+    final color = charged ? f.profile.element.glowColor : f.profile.glowColor;
+
+    final mat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(color)
+      ..emissiveFactor = colorToHdrVec4(color, intensity: charged ? 3.8 : 2.5);
+
+    final geo = charged
+        ? SphereGeometry(radius: 0.28, segments: 16, rings: 12)
+        : CapsuleGeometry(radius: 0.11, height: 0.24, radialSegments: 10);
+
+    final startX = CyberArenaStage.colToX(f.col) + dir * 0.45;
+    final startZ = CyberArenaStage.rowToZ(f.row);
+
+    final node = Node(mesh: Mesh(geo, mat))
+      ..position = vm.Vector3(startX, 0.96, startZ)
+      ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), math.pi / 2);
+    scene.add(node);
+
+    _projectiles.add(
+      _BattleProjectile(
+        node: node,
+        fromPlayer1: f.isPlayer1,
+        row: f.row,
+        x: startX,
+        z: startZ,
+        vx: dir * (charged ? 10.5 : 13.5),
+        vz: 0.0,
+        damage: dmg,
+        element: elem,
+        life: 1.6,
+        piercing: charged,
+        stunSeconds: (charged && elem == NaviElement.elec) ? 0.4 : 0.0,
+      ),
+    );
+  }
+
+  void useNextChip(FighterState f) {
+    if (paused || battleOver || f.isDefeated || f.stunTimer > 0) return;
+    if (f.chipQueue.isEmpty) return;
+
+    final chip = f.chipQueue.removeAt(0);
+    _executeChip(f, chip);
+  }
+
+  void useExAbility(FighterState f) {
+    if (paused || battleOver || f.isDefeated || f.stunTimer > 0) return;
+    if (f.exGauge < 1.0) return;
+    f.exGauge = 0.0;
+
+    final ex = f.profile.exAbility;
+    final target = f.isPlayer1 ? p2 : p1;
+    final dir = f.isPlayer1 ? 1 : -1;
+    _showBanner('${f.profile.name.toUpperCase()} • ${ex.label.toUpperCase()}!');
+
+    switch (ex) {
+      case ExAbility.cyberSlash:
+        f.swordSwing = 1.0;
+        final tiles = <({int row, int col})>[];
+        for (var r = 0; r < CyberArenaStage.rows; r++) {
+          for (var dc = 1; dc <= 3; dc++) {
+            final c = f.col + dir * dc;
+            if (c >= 0 && c < CyberArenaStage.cols) {
+              tiles.add((row: r, col: c));
+            }
+          }
+        }
+        _spawnSlashWave(f, f.profile.glowColor, scale: 2.2);
+        _delayedStrikes.add(
+          _DelayedTileStrike(
+            fromPlayer1: f.isPlayer1,
+            tiles: tiles,
+            delay: 0.22,
+            damage: ex.basePower,
+            element: f.profile.element,
+            color: f.profile.glowColor,
+          ),
+        );
+      case ExAbility.plasmaOverdrive:
+        f.busterRecoil = 1.0;
+        for (var i = 0; i < 3; i++) {
+          final offset = i * 0.65;
+          final startX = CyberArenaStage.colToX(f.col) + dir * (0.4 + offset);
+          final startZ = CyberArenaStage.rowToZ(f.row);
+          final mat = PhysicallyBasedMaterial()
+            ..baseColorFactor = colorToLinearVec4(f.profile.glowColor)
+            ..emissiveFactor = colorToHdrVec4(f.profile.glowColor, intensity: 4.0);
+          final node = Node(mesh: Mesh(SphereGeometry(radius: 0.30, segments: 14, rings: 10), mat))
+            ..position = vm.Vector3(startX, 0.96, startZ);
+          scene.add(node);
+          _projectiles.add(
+            _BattleProjectile(
+              node: node,
+              fromPlayer1: f.isPlayer1,
+              row: f.row,
+              x: startX,
+              z: startZ,
+              vx: dir * 13.0,
+              vz: 0,
+              damage: (ex.basePower / 2.2).round(),
+              element: f.profile.element,
+              life: 1.5,
+              piercing: true,
+            ),
+          );
+        }
+      case ExAbility.aegisMatrix:
+        f.hp = (f.hp + 120).clamp(0, f.maxHp);
+        f.barrierHp = math.max(f.barrierHp, 100);
+        _addPopup('+120 HP', const Color(0xFF00E676), f.isPlayer1);
+        _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.6), const Color(0xFF00E5FF));
+        final c = (f.col + dir).clamp(0, CyberArenaStage.cols - 1);
+        _delayedStrikes.add(
+          _DelayedTileStrike(
+            fromPlayer1: f.isPlayer1,
+            tiles: [
+              (row: 0, col: c),
+              (row: 1, col: c),
+              (row: 2, col: c),
+            ],
+            delay: 0.18,
+            damage: ex.basePower,
+            element: f.profile.element,
+            color: const Color(0xFF00E5FF),
+          ),
+        );
+      case ExAbility.voltStorm:
+        final enemyTiles = <({int row, int col})>[];
+        for (var r = 0; r < CyberArenaStage.rows; r++) {
+          for (var c = 0; c < CyberArenaStage.cols; c++) {
+            if (_ownerIsP1[r][c] != f.isPlayer1) {
+              enemyTiles.add((row: r, col: c));
+            }
+          }
+        }
+        enemyTiles.shuffle(_rng);
+        final chosen = [
+          (row: target.row, col: target.col),
+          ...enemyTiles.take(3),
+        ];
+        _delayedStrikes.add(
+          _DelayedTileStrike(
+            fromPlayer1: f.isPlayer1,
+            tiles: chosen,
+            delay: 0.55,
+            damage: ex.basePower,
+            element: NaviElement.elec,
+            color: const Color(0xFFFFEA00),
+            stunSeconds: 0.75,
+          ),
+        );
+      case ExAbility.novaColumn:
+        final col = target.col;
+        _delayedStrikes.add(
+          _DelayedTileStrike(
+            fromPlayer1: f.isPlayer1,
+            tiles: [
+              (row: 0, col: col),
+              (row: 1, col: col),
+              (row: 2, col: col),
+            ],
+            delay: 0.48,
+            damage: ex.basePower,
+            element: f.profile.element,
+            color: f.profile.element.glowColor,
+            crackPanel: true,
+          ),
+        );
+    }
+  }
+
+  void _executeChip(FighterState f, BattleChip chip) {
+    final dir = f.isPlayer1 ? 1 : -1;
+    final target = f.isPlayer1 ? p2 : p1;
+    _showBanner('${f.profile.name}: ${chip.name.toUpperCase()}!', duration: 1.1);
+
+    switch (chip.kind) {
+      case ChipKind.projectile:
+        f.busterRecoil = 1.0;
+        final mat = PhysicallyBasedMaterial()
+          ..baseColorFactor = colorToLinearVec4(chip.element.glowColor)
+          ..emissiveFactor = colorToHdrVec4(chip.element.glowColor, intensity: 3.4);
+        final startX = CyberArenaStage.colToX(f.col) + dir * 0.5;
+        final startZ = CyberArenaStage.rowToZ(f.row);
+        final node = Node(
+          mesh: Mesh(
+            CylinderGeometry(bottomRadius: 0.16, topRadius: 0.22, height: 0.55, radialSegments: 14),
+            mat,
+          ),
+        )
+          ..position = vm.Vector3(startX, 0.95, startZ)
+          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), math.pi / 2);
+        scene.add(node);
+        _projectiles.add(
+          _BattleProjectile(
+            node: node,
+            fromPlayer1: f.isPlayer1,
+            row: f.row,
+            x: startX,
+            z: startZ,
+            vx: dir * 14.5,
+            vz: 0,
+            damage: chip.damage,
+            element: chip.element,
+            life: 1.5,
+            piercing: chip.id == 'hi_cannon',
+          ),
+        );
+      case ChipKind.wideSword:
+        f.swordSwing = 1.0;
+        final col = f.col + dir;
+        if (col >= 0 && col < CyberArenaStage.cols) {
+          _spawnSlashWave(f, const Color(0xFF00E5FF), scale: 1.35);
+          _applyInstantTileHit(
+            f,
+            [
+              (row: 0, col: col),
+              (row: 1, col: col),
+              (row: 2, col: col),
+            ],
+            chip.damage,
+            chip.element,
+            const Color(0xFF00E5FF),
+          );
+        }
+      case ChipKind.longSword:
+        f.swordSwing = 1.0;
+        final tiles = <({int row, int col})>[];
+        for (var dc = 1; dc <= 2; dc++) {
+          final c = f.col + dir * dc;
+          if (c >= 0 && c < CyberArenaStage.cols) {
+            tiles.add((row: f.row, col: c));
+          }
+        }
+        _spawnSlashWave(f, const Color(0xFF69F0AE), scale: 1.25);
+        _applyInstantTileHit(f, tiles, chip.damage, chip.element, const Color(0xFF69F0AE));
+      case ChipKind.crossBlade:
+        f.swordSwing = 1.0;
+        final tiles = <({int row, int col})>[];
+        final c1 = f.col + dir;
+        final c2 = f.col + dir * 2;
+        if (c1 >= 0 && c1 < CyberArenaStage.cols) {
+          for (var r = 0; r < CyberArenaStage.rows; r++) {
+            tiles.add((row: r, col: c1));
+          }
+        }
+        if (c2 >= 0 && c2 < CyberArenaStage.cols) {
+          tiles.add((row: f.row, col: c2));
+        }
+        _spawnSlashWave(f, const Color(0xFFE040FB), scale: 1.6);
+        _applyInstantTileHit(f, tiles, chip.damage, chip.element, const Color(0xFFE040FB));
+      case ChipKind.areaGrab:
+        // Steal opponent's frontmost column (keeping at least 1 enemy column!)
+        int? stealCol;
+        if (f.isPlayer1) {
+          for (var c = 0; c < CyberArenaStage.cols - 1; c++) {
+            if (_ownerIsP1.any((row) => !row[c])) {
+              stealCol = c;
+              break;
+            }
+          }
+        } else {
+          for (var c = CyberArenaStage.cols - 1; c >= 1; c--) {
+            if (_ownerIsP1.any((row) => row[c])) {
+              stealCol = c;
+              break;
+            }
+          }
+        }
+        if (stealCol != null) {
+          for (var r = 0; r < CyberArenaStage.rows; r++) {
+            final occupiedByTarget = target.row == r && target.col == stealCol;
+            if (!occupiedByTarget) {
+              _ownerIsP1[r][stealCol] = f.isPlayer1;
+              _spawnColumnFlash(r, stealCol, f.isPlayer1 ? const Color(0xFF00E5FF) : const Color(0xFFFF2E63));
+            } else {
+              _dealDamage(f, target, chip.damage, NaviElement.neutral);
+            }
+          }
+          _addPopup('AREA GRAB!', const Color(0xFF00E5FF), f.isPlayer1);
+        }
+      case ChipKind.fireTower:
+        f.busterRecoil = 0.8;
+        final startX = CyberArenaStage.colToX(f.col) + dir * 0.7;
+        final startZ = CyberArenaStage.rowToZ(f.row);
+        final mat = PhysicallyBasedMaterial()
+          ..baseColorFactor = colorToLinearVec4(const Color(0xFFFF5722))
+          ..emissiveFactor = colorToHdrVec4(const Color(0xFFFF6D00), intensity: 3.6);
+        final node = Node(
+          mesh: Mesh(
+            CylinderGeometry(bottomRadius: 0.42, topRadius: 0.14, height: 1.8, radialSegments: 14),
+            mat,
+          ),
+        )..position = vm.Vector3(startX, 0.95, startZ);
+        scene.add(node);
+        _projectiles.add(
+          _BattleProjectile(
+            node: node,
+            fromPlayer1: f.isPlayer1,
+            row: f.row,
+            x: startX,
+            z: startZ,
+            vx: dir * 7.8,
+            vz: 0,
+            damage: chip.damage,
+            element: NaviElement.heat,
+            life: 1.8,
+            piercing: true,
+            crackPanel: true,
+          ),
+        );
+      case ChipKind.aquaWave:
+        f.busterRecoil = 0.8;
+        final startX = CyberArenaStage.colToX(f.col) + dir * 0.7;
+        final startZ = CyberArenaStage.rowToZ(f.row);
+        final mat = PhysicallyBasedMaterial()
+          ..baseColorFactor = colorToLinearVec4(const Color(0xFF00E5FF), alphaOverride: 0.78)
+          ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 2.8)
+          ..alphaMode = AlphaMode.blend;
+        final node = Node(
+          mesh: Mesh(CuboidGeometry(vm.Vector3(0.65, 1.0, 1.15)), mat),
+        )..position = vm.Vector3(startX, 0.62, startZ);
+        scene.add(node);
+        _projectiles.add(
+          _BattleProjectile(
+            node: node,
+            fromPlayer1: f.isPlayer1,
+            row: f.row,
+            x: startX,
+            z: startZ,
+            vx: dir * 9.5,
+            vz: 0,
+            damage: chip.damage,
+            element: NaviElement.aqua,
+            life: 1.6,
+            piercing: true,
+          ),
+        );
+      case ChipKind.elecPulse:
+        _delayedStrikes.add(
+          _DelayedTileStrike(
+            fromPlayer1: f.isPlayer1,
+            tiles: [(row: target.row, col: target.col)],
+            delay: 0.45,
+            damage: chip.damage,
+            element: NaviElement.elec,
+            color: const Color(0xFFFFEA00),
+            stunSeconds: 0.85,
+          ),
+        );
+      case ChipKind.woodTornado:
+        final targetCol = (f.col + dir * 2).clamp(0, CyberArenaStage.cols - 1);
+        _delayedStrikes.add(
+          _DelayedTileStrike(
+            fromPlayer1: f.isPlayer1,
+            tiles: [(row: f.row, col: targetCol)],
+            delay: 0.25,
+            damage: chip.damage,
+            element: NaviElement.wood,
+            color: const Color(0xFF00E676),
+          ),
+        );
+      case ChipKind.recover:
+        f.hp = (f.hp + chip.damage).clamp(0, f.maxHp);
+        _addPopup('+${chip.damage} HP', const Color(0xFF00E676), f.isPlayer1);
+        _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.6), const Color(0xFF00E676));
+      case ChipKind.barrier:
+        f.barrierHp = math.max(f.barrierHp, chip.damage);
+        _addPopup('BARRIER ${chip.damage}', const Color(0xFF00E5FF), f.isPlayer1);
+        _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.8), const Color(0xFF00E5FF));
+      case ChipKind.reflector:
+        f.reflectorTimer = 1.4;
+        _addPopup('REFLECTOR!', const Color(0xFFE040FB), f.isPlayer1);
+        _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.8), const Color(0xFFE040FB));
+      case ChipKind.airHoc:
+        final startX = CyberArenaStage.colToX(f.col) + dir * 0.6;
+        final startZ = CyberArenaStage.rowToZ(f.row);
+        final mat = PhysicallyBasedMaterial()
+          ..baseColorFactor = colorToLinearVec4(const Color(0xFFFFD600))
+          ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFEA00), intensity: 3.0);
+        final node = Node(
+          mesh: Mesh(
+            CylinderGeometry(bottomRadius: 0.34, topRadius: 0.34, height: 0.14, radialSegments: 18),
+            mat,
+          ),
+        )..position = vm.Vector3(startX, 0.32, startZ);
+        scene.add(node);
+        _projectiles.add(
+          _BattleProjectile(
+            node: node,
+            fromPlayer1: f.isPlayer1,
+            row: f.row,
+            x: startX,
+            z: startZ,
+            vx: dir * 7.5,
+            vz: (_rng.nextBool() ? 1 : -1) * 5.2,
+            damage: chip.damage,
+            element: NaviElement.neutral,
+            life: 2.3,
+            bounces: 3,
+          ),
+        );
+      case ChipKind.crackerBomb:
+        final landingCol = (f.col + dir * 3).clamp(0, CyberArenaStage.cols - 1);
+        final tiles = <({int row, int col})>[
+          (row: f.row, col: landingCol),
+          if (f.row > 0) (row: f.row - 1, col: landingCol),
+          if (f.row < CyberArenaStage.rows - 1) (row: f.row + 1, col: landingCol),
+        ];
+        _delayedStrikes.add(
+          _DelayedTileStrike(
+            fromPlayer1: f.isPlayer1,
+            tiles: tiles,
+            delay: 0.55,
+            damage: chip.damage,
+            element: NaviElement.heat,
+            color: const Color(0xFFFF5722),
+            crackPanel: true,
+          ),
+        );
+      case ChipKind.meteorRain:
+        final enemyTiles = <({int row, int col})>[];
+        for (var r = 0; r < CyberArenaStage.rows; r++) {
+          for (var c = 0; c < CyberArenaStage.cols; c++) {
+            if (_ownerIsP1[r][c] != f.isPlayer1) {
+              enemyTiles.add((row: r, col: c));
+            }
+          }
+        }
+        enemyTiles.shuffle(_rng);
+        for (var i = 0; i < 5 && i < enemyTiles.length; i++) {
+          final tile = i == 0 ? (row: target.row, col: target.col) : enemyTiles[i];
+          _delayedStrikes.add(
+            _DelayedTileStrike(
+              fromPlayer1: f.isPlayer1,
+              tiles: [tile],
+              delay: 0.45 + i * 0.22,
+              damage: (chip.damage / 2.6).round(),
+              element: NaviElement.heat,
+              color: const Color(0xFFFF3D00),
+              crackPanel: true,
+              isMeteor: true,
+            ),
+          );
+        }
+      case ChipKind.neoLaser:
+        f.busterRecoil = 1.0;
+        final beamTiles = <({int row, int col})>[];
+        for (var c = f.col + dir; c >= 0 && c < CyberArenaStage.cols; c += dir) {
+          beamTiles.add((row: f.row, col: c));
+        }
+        _spawnLaserBeam(f, const Color(0xFFE040FB));
+        _applyInstantTileHit(f, beamTiles, chip.damage, NaviElement.cyber, const Color(0xFFE040FB));
+    }
+  }
+
+  void _applyInstantTileHit(
+    FighterState attacker,
+    List<({int row, int col})> tiles,
+    int damage,
+    NaviElement element,
+    Color vfxColor, {
+    bool crackPanel = false,
+    double stunSeconds = 0.0,
+  }) {
+    final target = attacker.isPlayer1 ? p2 : p1;
+    var hit = false;
+    for (final t in tiles) {
+      _spawnColumnFlash(t.row, t.col, vfxColor);
+      if (crackPanel && _panelStates[t.row][t.col] == PanelState.normal) {
+        _panelStates[t.row][t.col] = PanelState.cracked;
+      }
+      if (!hit && target.row == t.row && target.col == t.col) {
+        hit = true;
+        _dealDamage(attacker, target, damage, element, stunSeconds: stunSeconds);
+      }
+    }
+  }
+
+  void _dealDamage(
+    FighterState attacker,
+    FighterState defender,
+    int baseDamage,
+    NaviElement attackElement, {
+    double stunSeconds = 0.0,
+  }) {
+    if (battleOver || defender.isDefeated) return;
+
+    // Reflector counter check!
+    if (defender.reflectorTimer > 0) {
+      defender.reflectorTimer = 0;
+      _addPopup('REFLECTED!', const Color(0xFFE040FB), defender.isPlayer1);
+      _spawnRingBurst(
+        CyberArenaStage.gridToWorld(defender.row, defender.col, y: 0.9),
+        const Color(0xFFE040FB),
+      );
+      _dealDamage(defender, attacker, 110, NaviElement.cyber);
+      return;
+    }
+
+    final mult = attackElement.multiplierAgainst(defender.profile.element);
+    var totalDmg = (baseDamage * mult).round();
+
+    if (defender.barrierHp > 0) {
+      final absorbed = math.min(defender.barrierHp, totalDmg);
+      defender.barrierHp -= absorbed;
+      totalDmg -= absorbed;
+      if (totalDmg <= 0) {
+        _addPopup('GUARDED', const Color(0xFF00E5FF), defender.isPlayer1);
+        return;
+      }
+    }
+
+    defender.hp = (defender.hp - totalDmg).clamp(0, defender.maxHp);
+    defender.hitFlash = 1.0;
+    if (stunSeconds > 0) {
+      defender.stunTimer = math.max(defender.stunTimer, stunSeconds);
+    }
+
+    attacker.exGauge = (attacker.exGauge + 0.14).clamp(0.0, 1.0);
+    defender.exGauge = (defender.exGauge + 0.10).clamp(0.0, 1.0);
+
+    final suffix = mult >= 1.9 ? ' SUPER!' : (mult > 1.1 ? '!' : '');
+    _addPopup(
+      '-$totalDmg$suffix',
+      mult >= 1.9 ? const Color(0xFFFFEA00) : const Color(0xFFFF5252),
+      defender.isPlayer1,
+    );
+
+    if (defender.hp <= 0) {
+      battleOver = true;
+      player1Won = attacker.isPlayer1;
+      _showBanner(
+        player1Won! ? 'ENEMY DELETED! VICTORY!' : 'NAVI DELETED! DEFEAT!',
+        duration: 99.0,
+      );
+      _spawnRingBurst(
+        CyberArenaStage.gridToWorld(defender.row, defender.col, y: 0.8),
+        const Color(0xFFFF5252),
+      );
+    }
+  }
+
+  // ---- 3D VFX SPAWNERS ----
+
+  void _spawnSlashWave(FighterState f, Color color, {double scale = 1.0}) {
+    final dir = f.isPlayer1 ? 1.0 : -1.0;
+    final mat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.82)
+      ..emissiveFactor = colorToHdrVec4(color, intensity: 3.4)
+      ..alphaMode = AlphaMode.blend;
+    final node = Node(
+      mesh: Mesh(CuboidGeometry(vm.Vector3(0.18 * scale, 1.35 * scale, 2.2 * scale)), mat),
+    )..position = vm.Vector3(
+        CyberArenaStage.colToX(f.col) + dir * 1.15,
+        0.9,
+        CyberArenaStage.rowToZ(f.row),
+      );
+    scene.add(node);
+    _vfxList.add(
+      _TransientVfx(
+        node: node,
+        life: 0.28,
+        maxLife: 0.28,
+        riseSpeed: 0.3,
+        expandRate: 1.8,
+        spinRate: 0.0,
+      ),
+    );
+  }
+
+  void _spawnColumnFlash(int row, int col, Color color) {
+    final mat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.72)
+      ..emissiveFactor = colorToHdrVec4(color, intensity: 3.4)
+      ..alphaMode = AlphaMode.blend;
+    final node = Node(
+      mesh: Mesh(
+        CylinderGeometry(bottomRadius: 0.45, topRadius: 0.22, height: 2.6, radialSegments: 14),
+        mat,
+      ),
+    )..position = CyberArenaStage.gridToWorld(row, col, y: 1.35);
+    scene.add(node);
+    _vfxList.add(
+      _TransientVfx(
+        node: node,
+        life: 0.38,
+        maxLife: 0.38,
+        riseSpeed: 1.1,
+        expandRate: 0.6,
+        spinRate: 4.0,
+      ),
+    );
+  }
+
+  void _spawnRingBurst(vm.Vector3 pos, Color color) {
+    final mat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.85)
+      ..emissiveFactor = colorToHdrVec4(color, intensity: 3.2)
+      ..alphaMode = AlphaMode.blend;
+    final node = Node(
+      mesh: Mesh(
+        TorusGeometry(radius: 0.55, tubeRadius: 0.06, radialSegments: 22, tubularSegments: 10),
+        mat,
+      ),
+    )..position = pos;
+    scene.add(node);
+    _vfxList.add(
+      _TransientVfx(
+        node: node,
+        life: 0.42,
+        maxLife: 0.42,
+        riseSpeed: 1.2,
+        expandRate: 3.2,
+        spinRate: 3.5,
+      ),
+    );
+  }
+
+  void _spawnLaserBeam(FighterState f, Color color) {
+    final dir = f.isPlayer1 ? 1.0 : -1.0;
+    final mat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.88)
+      ..emissiveFactor = colorToHdrVec4(color, intensity: 4.5)
+      ..alphaMode = AlphaMode.blend;
+    final node = Node(
+      mesh: Mesh(
+        CylinderGeometry(bottomRadius: 0.28, topRadius: 0.28, height: 8.0, radialSegments: 16),
+        mat,
+      ),
+    )
+      ..position = vm.Vector3(
+        CyberArenaStage.colToX(f.col) + dir * 4.2,
+        0.95,
+        CyberArenaStage.rowToZ(f.row),
+      )
+      ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), math.pi / 2);
+    scene.add(node);
+    _vfxList.add(
+      _TransientVfx(
+        node: node,
+        life: 0.45,
+        maxLife: 0.45,
+        riseSpeed: 0.0,
+        expandRate: -0.6,
+        spinRate: 0.0,
+      ),
+    );
+  }
+
+  // ---- MAIN PER-FRAME TICK ----
+
+  void update(double rawDt) {
+    final dt = rawDt.clamp(0.0, 0.05);
+    elapsed += dt;
+    stage.updateAmbient(elapsed);
+
+    if (bannerTimer > 0 && !battleOver) {
+      bannerTimer = (bannerTimer - dt).clamp(0.0, 10.0);
+    }
+
+    for (var i = popups.length - 1; i >= 0; i--) {
+      popups[i].age += dt;
+      if (popups[i].age > 1.1) popups.removeAt(i);
+    }
+
+    if (paused) return;
+
+    if (!battleOver) {
+      customGauge = (customGauge + dt / 6.5).clamp(0.0, 1.0);
+      p1.exGauge = (p1.exGauge + dt * 0.032).clamp(0.0, 1.0);
+      p2.exGauge = (p2.exGauge + dt * 0.030).clamp(0.0, 1.0);
+    }
+
+    _updateFighter(p1, dt);
+    _updateFighter(p2, dt);
+
+    if (!isLocalPvp && !battleOver) {
+      _updateAi(dt);
+    }
+
+    _updateProjectiles(dt);
+    _updateDelayedStrikes(dt);
+    _updateVfx(dt);
+    _updatePanels();
+  }
+
+  void _updateFighter(FighterState f, double dt) {
+    f.moveCooldown = (f.moveCooldown - dt).clamp(0.0, 5.0);
+    f.busterCooldown = (f.busterCooldown - dt).clamp(0.0, 5.0);
+    f.busterRecoil = (f.busterRecoil - dt * 4.5).clamp(0.0, 1.0);
+    f.swordSwing = (f.swordSwing - dt * 3.8).clamp(0.0, 1.0);
+    f.hitFlash = (f.hitFlash - dt * 4.2).clamp(0.0, 1.0);
+    f.moveDash = (f.moveDash - dt * 6.5).clamp(0.0, 1.0);
+    f.reflectorTimer = (f.reflectorTimer - dt).clamp(0.0, 5.0);
+    f.stunTimer = (f.stunTimer - dt).clamp(0.0, 5.0);
+    f.invulnTimer = (f.invulnTimer - dt).clamp(0.0, 5.0);
+
+    if (f.charging && !f.isDefeated) {
+      f.chargeTime = (f.chargeTime + dt).clamp(0.0, f.profile.stats.chargeDuration + 0.5);
+    }
+
+    final targetX = CyberArenaStage.colToX(f.col);
+    final targetZ = CyberArenaStage.rowToZ(f.row);
+    final lerp = (dt * 18.0).clamp(0.0, 1.0);
+    f.visualX += (targetX - f.visualX) * lerp;
+    f.visualZ += (targetZ - f.visualZ) * lerp;
+
+    f.rig.root.position = vm.Vector3(f.visualX, 0.16, f.visualZ);
+    f.rig.animate(
+      time: elapsed,
+      busterRecoil: f.busterRecoil,
+      swordSwing: f.swordSwing,
+      hitFlash: f.hitFlash,
+      chargeRatio: f.charging ? f.chargeRatio : 0.0,
+      hasBarrier: f.barrierHp > 0,
+      isReflector: f.reflectorTimer > 0,
+      moveDash: f.moveDash,
+      dashDirX: f.dashDirX,
+      defeated: f.isDefeated,
+    );
+  }
+
+  void _updateAi(double dt) {
+    if (p2.isDefeated || p2.stunTimer > 0) return;
+
+    final speedFactor = 0.72 + aiDifficulty * 0.14;
+    _aiMoveTimer -= dt * speedFactor;
+    _aiFireTimer -= dt * speedFactor;
+    _aiChipTimer -= dt * speedFactor;
+
+    // Smart dodge: if a projectile is incoming on AI's row, evade!
+    final dangerRow = _projectiles.any(
+      (p) => p.fromPlayer1 && p.row == p2.row && (p.x - p2.visualX).abs() < 3.4,
+    );
+    if (dangerRow && p2.moveCooldown <= 0) {
+      final tryDir = _rng.nextBool() ? 1 : -1;
+      moveFighter(p2, tryDir, 0);
+      if (p2.moveCooldown <= 0) moveFighter(p2, -tryDir, 0);
+      _aiMoveTimer = 0.45;
+    } else if (_aiMoveTimer <= 0) {
+      // Align with P1's row or shift columns tactically
+      if (p2.row != p1.row && _rng.nextDouble() < 0.72) {
+        moveFighter(p2, p1.row > p2.row ? 1 : -1, 0);
+      } else {
+        final dCol = _rng.nextInt(3) - 1;
+        final dRow = dCol == 0 ? (_rng.nextBool() ? 1 : -1) : 0;
+        moveFighter(p2, dRow, dCol);
+      }
+      _aiMoveTimer = 0.55 + _rng.nextDouble() * 0.55;
+    }
+
+    if (_aiFireTimer <= 0) {
+      if (p2.row == p1.row) {
+        final charged = _rng.nextDouble() < (0.22 + aiDifficulty * 0.08);
+        fireBuster(p2, charged: charged);
+      }
+      _aiFireTimer = 0.55 + _rng.nextDouble() * 0.55;
+    }
+
+    if (_aiChipTimer <= 0) {
+      if (p2.exGauge >= 1.0) {
+        useExAbility(p2);
+      } else {
+        if (p2.chipQueue.isEmpty) {
+          for (var i = 0; i < 3; i++) {
+            if (p2.drawPile.isEmpty) _refillDrawPile(p2);
+            p2.chipQueue.add(p2.drawPile.removeLast());
+          }
+        }
+        useNextChip(p2);
+      }
+      _aiChipTimer = (3.4 - aiDifficulty * 0.35).clamp(1.5, 3.6);
+    }
+  }
+
+  void _updateProjectiles(double dt) {
+    final minZ = CyberArenaStage.rowToZ(0) - 0.3;
+    final maxZ = CyberArenaStage.rowToZ(CyberArenaStage.rows - 1) + 0.3;
+
+    for (var i = _projectiles.length - 1; i >= 0; i--) {
+      final p = _projectiles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.z += p.vz * dt;
+
+      if (p.bounces > 0 && (p.z < minZ || p.z > maxZ)) {
+        p.vz = -p.vz;
+        p.z = p.z.clamp(minZ, maxZ);
+        p.bounces--;
+      }
+
+      p.node.position = vm.Vector3(p.x, p.node.position.y, p.z);
+
+      final target = p.fromPlayer1 ? p2 : p1;
+      final attacker = p.fromPlayer1 ? p1 : p2;
+
+      if (!p.hitTarget &&
+          (p.x - target.visualX).abs() < 0.65 &&
+          (p.z - target.visualZ).abs() < 0.68) {
+        p.hitTarget = true;
+        _dealDamage(attacker, target, p.damage, p.element, stunSeconds: p.stunSeconds);
+        if (p.crackPanel && _panelStates[target.row][target.col] == PanelState.normal) {
+          _panelStates[target.row][target.col] = PanelState.cracked;
+        }
+        if (!p.piercing) {
+          scene.root.remove(p.node);
+          _projectiles.removeAt(i);
+          continue;
+        }
+      }
+
+      if (p.life <= 0 || p.x.abs() > 6.0) {
+        scene.root.remove(p.node);
+        _projectiles.removeAt(i);
+      }
+    }
+  }
+
+  void _updateDelayedStrikes(double dt) {
+    // Reset panel warnings before accumulating active strike telegraphs
+    for (var r = 0; r < CyberArenaStage.rows; r++) {
+      for (var c = 0; c < CyberArenaStage.cols; c++) {
+        _panelWarnings[r][c] = 0.0;
+      }
+    }
+
+    for (var i = _delayedStrikes.length - 1; i >= 0; i--) {
+      final s = _delayedStrikes[i];
+      s.delay -= dt;
+      final pulse = 0.45 + 0.55 * math.sin(elapsed * 26.0).abs();
+
+      for (final t in s.tiles) {
+        if (t.row >= 0 &&
+            t.row < CyberArenaStage.rows &&
+            t.col >= 0 &&
+            t.col < CyberArenaStage.cols) {
+          _panelWarnings[t.row][t.col] = math.max(_panelWarnings[t.row][t.col], pulse);
+        }
+      }
+
+      if (s.delay <= 0) {
+        final attacker = s.fromPlayer1 ? p1 : p2;
+        _applyInstantTileHit(
+          attacker,
+          s.tiles,
+          s.damage,
+          s.element,
+          s.color,
+          crackPanel: s.crackPanel,
+          stunSeconds: s.stunSeconds,
+        );
+        _delayedStrikes.removeAt(i);
+      }
+    }
+  }
+
+  void _updateVfx(double dt) {
+    for (var i = _vfxList.length - 1; i >= 0; i--) {
+      final v = _vfxList[i];
+      v.life -= dt;
+      if (v.life <= 0) {
+        scene.root.remove(v.node);
+        _vfxList.removeAt(i);
+        continue;
+      }
+      final t = 1.0 - (v.life / v.maxLife);
+      final pos = v.node.position;
+      v.node.position = vm.Vector3(pos.x, pos.y + v.riseSpeed * dt, pos.z);
+      final s = (1.0 + t * v.expandRate).clamp(0.1, 4.0);
+      v.node.scale = vm.Vector3.all(s);
+      if (v.spinRate != 0) {
+        v.node.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), t * v.spinRate);
+      }
+    }
+  }
+
+  void _updatePanels() {
+    for (var r = 0; r < CyberArenaStage.rows; r++) {
+      for (var c = 0; c < CyberArenaStage.cols; c++) {
+        stage.panels[r][c].applyVisual(
+          isPlayerSide: _ownerIsP1[r][c],
+          state: _panelStates[r][c],
+          warningIntensity: _panelWarnings[r][c],
+        );
+      }
+    }
+  }
+}
