@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 import 'package:netnavi_legends/models/battle_chips.dart';
 import 'package:netnavi_legends/models/navi_models.dart';
+import 'package:netnavi_legends/scene/battle_vfx_builder.dart';
 import 'package:netnavi_legends/scene/cyber_arena_builder.dart';
 import 'package:netnavi_legends/scene/navi_mesh_builder.dart';
 
@@ -95,6 +96,7 @@ class _BattleProjectile {
     this.piercing = false,
     this.crackPanel = false,
     this.bounces = 0,
+    this.spinRate = 0.0,
   });
 
   final Node node;
@@ -109,8 +111,12 @@ class _BattleProjectile {
   final bool piercing;
   final bool crackPanel;
   int bounces;
+  double spinRate;
+  double spinAngle = 0.0;
   bool hitTarget = false;
 }
+
+enum _StrikeVfxKind { column, lightning, tornado, explosion }
 
 class _DelayedTileStrike {
   _DelayedTileStrike({
@@ -121,6 +127,7 @@ class _DelayedTileStrike {
     required this.color,
     this.crackPanel = false,
     this.stunSeconds = 0.0,
+    this.vfxKind = _StrikeVfxKind.column,
   });
 
   final bool fromPlayer1;
@@ -130,6 +137,7 @@ class _DelayedTileStrike {
   final Color color;
   final bool crackPanel;
   final double stunSeconds;
+  final _StrikeVfxKind vfxKind;
 }
 
 class _TransientVfx {
@@ -140,14 +148,24 @@ class _TransientVfx {
     required this.riseSpeed,
     required this.expandRate,
     required this.spinRate,
+    this.parentNode,
+    this.startPos,
+    this.endPos,
+    this.arcHeight = 0.0,
+    this.moveSpeedX = 0.0,
   });
 
   final Node node;
+  final Node? parentNode;
   double life;
   final double maxLife;
   final double riseSpeed;
   final double expandRate;
   final double spinRate;
+  final vm.Vector3? startPos;
+  final vm.Vector3? endPos;
+  final double arcHeight;
+  final double moveSpeedX;
 }
 
 /// Real-time 6×3 Grid Mega Man Battle Network Combat Engine driving a live
@@ -437,6 +455,11 @@ class NetBattleEngine {
     switch (ex) {
       case ExAbility.cyberSlash:
         f.swordSwing = 1.0;
+        _attachHandWeaponOverlay(
+          f,
+          BattleVfxBuilder.buildArmSwordOverlay(f.profile.glowColor, length: 1.55),
+          life: 0.44,
+        );
         final tiles = <({int row, int col})>[];
         for (var r = 0; r < CyberArenaStage.rows; r++) {
           for (var dc = 1; dc <= 3; dc++) {
@@ -446,7 +469,7 @@ class NetBattleEngine {
             }
           }
         }
-        _spawnSlashWave(f, f.profile.glowColor, scale: 2.2);
+        _spawnSlashWave(f, f.profile.glowColor, scale: 1.9, cross: true);
         _delayedStrikes.add(
           _DelayedTileStrike(
             fromPlayer1: f.isPlayer1,
@@ -525,6 +548,7 @@ class NetBattleEngine {
             damage: ex.basePower,
             color: const Color(0xFFFFEA00),
             stunSeconds: 0.75,
+            vfxKind: _StrikeVfxKind.lightning,
           ),
         );
       case ExAbility.novaColumn:
@@ -541,6 +565,7 @@ class NetBattleEngine {
             damage: ex.basePower,
             color: f.profile.glowColor,
             crackPanel: true,
+            vfxKind: _StrikeVfxKind.explosion,
           ),
         );
     }
@@ -554,19 +579,27 @@ class NetBattleEngine {
     switch (chip.kind) {
       case ChipKind.projectile:
         f.busterRecoil = 1.0;
-        final mat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(chip.accentColor)
-          ..emissiveFactor = colorToHdrVec4(chip.accentColor, intensity: 1.3);
-        final startX = CyberArenaStage.colToX(f.col) + dir * 0.5;
-        final startZ = CyberArenaStage.rowToZ(f.row);
-        final node = Node(
-          mesh: Mesh(
-            CylinderGeometry(bottomRadius: 0.16, topRadius: 0.22, height: 0.55, radialSegments: 14),
-            mat,
-          ),
-        )
-          ..position = vm.Vector3(startX, 0.95, startZ)
-          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), math.pi / 2);
+        final isHeavy = chip.id == 'hi_cannon';
+        // Materialize a real sculpted Arm Cannon right onto the character's hand!
+        _attachHandWeaponOverlay(
+          f,
+          BattleVfxBuilder.buildArmCannonOverlay(chip.accentColor, heavy: isHeavy),
+          life: isHeavy ? 0.48 : 0.40,
+        );
+        final startX = f.visualX + dir * 0.72;
+        final startZ = f.visualZ;
+        // Muzzle shock ring burst right at the cannon barrel tip
+        _spawnRingBurst(
+          vm.Vector3(startX, 1.02, startZ),
+          chip.accentColor,
+          expandRate: 2.2,
+          life: 0.22,
+        );
+        final node = BattleVfxBuilder.buildCannonShell(
+          chip.accentColor,
+          heavy: isHeavy,
+          dir: dir.toDouble(),
+        )..position = vm.Vector3(startX, 1.02, startZ);
         scene.add(node);
         _projectiles.add(
           _BattleProjectile(
@@ -575,15 +608,20 @@ class NetBattleEngine {
             row: f.row,
             x: startX,
             z: startZ,
-            vx: dir * 14.5,
+            vx: dir * (isHeavy ? 15.5 : 14.0),
             vz: 0,
             damage: chip.damage,
             life: 1.5,
-            piercing: chip.id == 'hi_cannon',
+            piercing: isHeavy,
           ),
         );
       case ChipKind.wideSword:
         f.swordSwing = 1.0;
+        _attachHandWeaponOverlay(
+          f,
+          BattleVfxBuilder.buildArmSwordOverlay(const Color(0xFF00E5FF), length: 1.05),
+          life: 0.36,
+        );
         final col = f.col + dir;
         if (col >= 0 && col < CyberArenaStage.cols) {
           _spawnSlashWave(f, const Color(0xFF00E5FF), scale: 1.35);
@@ -600,6 +638,11 @@ class NetBattleEngine {
         }
       case ChipKind.longSword:
         f.swordSwing = 1.0;
+        _attachHandWeaponOverlay(
+          f,
+          BattleVfxBuilder.buildArmSwordOverlay(const Color(0xFF69F0AE), length: 1.65),
+          life: 0.38,
+        );
         final tiles = <({int row, int col})>[];
         for (var dc = 1; dc <= 2; dc++) {
           final c = f.col + dir * dc;
@@ -607,10 +650,15 @@ class NetBattleEngine {
             tiles.add((row: f.row, col: c));
           }
         }
-        _spawnSlashWave(f, const Color(0xFF69F0AE), scale: 1.25);
+        _spawnSlashWave(f, const Color(0xFF69F0AE), scale: 1.15);
         _applyInstantTileHit(f, tiles, chip.damage, const Color(0xFF69F0AE));
       case ChipKind.crossBlade:
         f.swordSwing = 1.0;
+        _attachHandWeaponOverlay(
+          f,
+          BattleVfxBuilder.buildArmSwordOverlay(const Color(0xFFE040FB), length: 1.45),
+          life: 0.42,
+        );
         final tiles = <({int row, int col})>[];
         final c1 = f.col + dir;
         final c2 = f.col + dir * 2;
@@ -622,7 +670,7 @@ class NetBattleEngine {
         if (c2 >= 0 && c2 < CyberArenaStage.cols) {
           tiles.add((row: f.row, col: c2));
         }
-        _spawnSlashWave(f, const Color(0xFFE040FB), scale: 1.6);
+        _spawnSlashWave(f, const Color(0xFFE040FB), scale: 1.55, cross: true);
         _applyInstantTileHit(f, tiles, chip.damage, const Color(0xFFE040FB));
       case ChipKind.areaGrab:
         // Steal opponent's frontmost column (keeping at least 1 enemy column!)
@@ -643,11 +691,12 @@ class NetBattleEngine {
           }
         }
         if (stealCol != null) {
+          final spearColor = f.isPlayer1 ? const Color(0xFF00E5FF) : const Color(0xFFFF2E63);
           for (var r = 0; r < CyberArenaStage.rows; r++) {
             final occupiedByTarget = target.row == r && target.col == stealCol;
+            _spawnAreaGrabSpear(r, stealCol, spearColor);
             if (!occupiedByTarget) {
               _ownerIsP1[r][stealCol] = f.isPlayer1;
-              _spawnColumnFlash(r, stealCol, f.isPlayer1 ? const Color(0xFF00E5FF) : const Color(0xFFFF2E63));
             } else {
               _dealDamage(f, target, chip.damage);
             }
@@ -656,17 +705,10 @@ class NetBattleEngine {
         }
       case ChipKind.fireTower:
         f.busterRecoil = 0.8;
-        final startX = CyberArenaStage.colToX(f.col) + dir * 0.7;
-        final startZ = CyberArenaStage.rowToZ(f.row);
-        final mat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(const Color(0xFFFF5722))
-          ..emissiveFactor = colorToHdrVec4(const Color(0xFFFF6D00), intensity: 1.35);
-        final node = Node(
-          mesh: Mesh(
-            CylinderGeometry(bottomRadius: 0.42, topRadius: 0.14, height: 1.8, radialSegments: 14),
-            mat,
-          ),
-        )..position = vm.Vector3(startX, 0.95, startZ);
+        final startX = f.visualX + dir * 0.75;
+        final startZ = f.visualZ;
+        final node = BattleVfxBuilder.buildFireTower()
+          ..position = vm.Vector3(startX, 0.16, startZ);
         scene.add(node);
         _projectiles.add(
           _BattleProjectile(
@@ -681,19 +723,15 @@ class NetBattleEngine {
             life: 1.8,
             piercing: true,
             crackPanel: true,
+            spinRate: 9.0,
           ),
         );
       case ChipKind.aquaWave:
         f.busterRecoil = 0.8;
-        final startX = CyberArenaStage.colToX(f.col) + dir * 0.7;
-        final startZ = CyberArenaStage.rowToZ(f.row);
-        final mat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(const Color(0xFF00E5FF), alphaOverride: 0.72)
-          ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 1.1)
-          ..alphaMode = AlphaMode.blend;
-        final node = Node(
-          mesh: Mesh(CuboidGeometry(vm.Vector3(0.65, 1.0, 1.15)), mat),
-        )..position = vm.Vector3(startX, 0.62, startZ);
+        final startX = f.visualX + dir * 0.75;
+        final startZ = f.visualZ;
+        final node = BattleVfxBuilder.buildAquaWave(dir: dir.toDouble())
+          ..position = vm.Vector3(startX, 0.16, startZ);
         scene.add(node);
         _projectiles.add(
           _BattleProjectile(
@@ -718,6 +756,7 @@ class NetBattleEngine {
             damage: chip.damage,
             color: const Color(0xFFFFEA00),
             stunSeconds: 0.85,
+            vfxKind: _StrikeVfxKind.lightning,
           ),
         );
       case ChipKind.woodTornado:
@@ -729,6 +768,7 @@ class NetBattleEngine {
             delay: 0.25,
             damage: chip.damage,
             color: const Color(0xFF00E676),
+            vfxKind: _StrikeVfxKind.tornado,
           ),
         );
       case ChipKind.recover:
@@ -745,17 +785,10 @@ class NetBattleEngine {
         _addPopup('REFLECTOR!', const Color(0xFFE040FB), f.isPlayer1);
         _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.8), const Color(0xFFE040FB));
       case ChipKind.airHoc:
-        final startX = CyberArenaStage.colToX(f.col) + dir * 0.6;
-        final startZ = CyberArenaStage.rowToZ(f.row);
-        final mat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(const Color(0xFFFFD600))
-          ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFEA00), intensity: 1.2);
-        final node = Node(
-          mesh: Mesh(
-            CylinderGeometry(bottomRadius: 0.34, topRadius: 0.34, height: 0.14, radialSegments: 18),
-            mat,
-          ),
-        )..position = vm.Vector3(startX, 0.32, startZ);
+        final startX = f.visualX + dir * 0.65;
+        final startZ = f.visualZ;
+        final node = BattleVfxBuilder.buildAirHocDisc()
+          ..position = vm.Vector3(startX, 0.26, startZ);
         scene.add(node);
         _projectiles.add(
           _BattleProjectile(
@@ -769,15 +802,35 @@ class NetBattleEngine {
             damage: chip.damage,
             life: 2.3,
             bounces: 3,
+            spinRate: 14.0,
           ),
         );
       case ChipKind.crackerBomb:
+        f.busterRecoil = 0.65;
         final landingCol = (f.col + dir * 3).clamp(0, CyberArenaStage.cols - 1);
         final tiles = <({int row, int col})>[
           (row: f.row, col: landingCol),
           if (f.row > 0) (row: f.row - 1, col: landingCol),
           if (f.row < CyberArenaStage.rows - 1) (row: f.row + 1, col: landingCol),
         ];
+        // Launch an actual lobbed 3D bomb arcing from the character's hand!
+        final bombStart = vm.Vector3(f.visualX + dir * 0.4, 1.15, f.visualZ);
+        final bombEnd = CyberArenaStage.gridToWorld(f.row, landingCol, y: 0.25);
+        final bombNode = BattleVfxBuilder.buildCrackerBomb()..position = bombStart;
+        scene.add(bombNode);
+        _vfxList.add(
+          _TransientVfx(
+            node: bombNode,
+            life: 0.55,
+            maxLife: 0.55,
+            riseSpeed: 0.0,
+            expandRate: 0.15,
+            spinRate: 12.0,
+            startPos: bombStart,
+            endPos: bombEnd,
+            arcHeight: 2.1,
+          ),
+        );
         _delayedStrikes.add(
           _DelayedTileStrike(
             fromPlayer1: f.isPlayer1,
@@ -786,6 +839,7 @@ class NetBattleEngine {
             damage: chip.damage,
             color: const Color(0xFFFF5722),
             crackPanel: true,
+            vfxKind: _StrikeVfxKind.explosion,
           ),
         );
       case ChipKind.meteorRain:
@@ -800,19 +854,45 @@ class NetBattleEngine {
         enemyTiles.shuffle(_rng);
         for (var i = 0; i < 5 && i < enemyTiles.length; i++) {
           final tile = i == 0 ? (row: target.row, col: target.col) : enemyTiles[i];
+          final strikeDelay = 0.45 + i * 0.22;
+          // Drop an actual blazing 3D meteor streaking diagonally down from orbit!
+          final endPos = CyberArenaStage.gridToWorld(tile.row, tile.col, y: 0.22);
+          final startPos = vm.Vector3(endPos.x - dir * 1.8, 6.2, endPos.z - 0.6);
+          final meteorNode = BattleVfxBuilder.buildMeteor()
+            ..position = startPos
+            ..rotation = vm.Quaternion.euler(0, 0.12, -dir * 0.30);
+          scene.add(meteorNode);
+          _vfxList.add(
+            _TransientVfx(
+              node: meteorNode,
+              life: strikeDelay,
+              maxLife: strikeDelay,
+              riseSpeed: 0.0,
+              expandRate: 0.0,
+              spinRate: 0.0,
+              startPos: startPos,
+              endPos: endPos,
+            ),
+          );
           _delayedStrikes.add(
             _DelayedTileStrike(
               fromPlayer1: f.isPlayer1,
               tiles: [tile],
-              delay: 0.45 + i * 0.22,
+              delay: strikeDelay,
               damage: (chip.damage / 2.6).round(),
               color: const Color(0xFFFF3D00),
               crackPanel: true,
+              vfxKind: _StrikeVfxKind.explosion,
             ),
           );
         }
       case ChipKind.neoLaser:
         f.busterRecoil = 1.0;
+        _attachHandWeaponOverlay(
+          f,
+          BattleVfxBuilder.buildArmLaserEmitterOverlay(const Color(0xFFE040FB)),
+          life: 0.50,
+        );
         final beamTiles = <({int row, int col})>[];
         for (var c = f.col + dir; c >= 0 && c < CyberArenaStage.cols; c += dir) {
           beamTiles.add((row: f.row, col: c));
@@ -829,11 +909,21 @@ class NetBattleEngine {
     Color vfxColor, {
     bool crackPanel = false,
     double stunSeconds = 0.0,
+    _StrikeVfxKind vfxKind = _StrikeVfxKind.column,
   }) {
     final target = attacker.isPlayer1 ? p2 : p1;
     var hit = false;
     for (final t in tiles) {
-      _spawnColumnFlash(t.row, t.col, vfxColor);
+      switch (vfxKind) {
+        case _StrikeVfxKind.lightning:
+          _spawnLightningBolt(t.row, t.col, vfxColor);
+        case _StrikeVfxKind.tornado:
+          _spawnWoodTornado(t.row, t.col);
+        case _StrikeVfxKind.explosion:
+          _spawnExplosionBurst(t.row, t.col, vfxColor);
+        case _StrikeVfxKind.column:
+          _spawnColumnFlash(t.row, t.col, vfxColor);
+      }
       if (crackPanel && _panelStates[t.row][t.col] == PanelState.normal) {
         _panelStates[t.row][t.col] = PanelState.cracked;
       }
@@ -910,18 +1000,45 @@ class NetBattleEngine {
 
   // ---- 3D VFX SPAWNERS ----
 
-  void _spawnSlashWave(FighterState f, Color color, {double scale = 1.0}) {
+  void _attachHandWeaponOverlay(FighterState f, Node overlay, {double life = 0.42}) {
+    final host = f.rig.weaponNode;
+    // Remove any existing temporary overlay on this fighter's hand first
+    for (var i = _vfxList.length - 1; i >= 0; i--) {
+      if (identical(_vfxList[i].parentNode, host)) {
+        host.remove(_vfxList[i].node);
+        _vfxList.removeAt(i);
+      }
+    }
+    host.add(overlay);
+    _vfxList.add(
+      _TransientVfx(
+        node: overlay,
+        parentNode: host,
+        life: life,
+        maxLife: life,
+        riseSpeed: 0.0,
+        expandRate: 0.0,
+        spinRate: 0.0,
+      ),
+    );
+  }
+
+  void _spawnSlashWave(
+    FighterState f,
+    Color color, {
+    double scale = 1.0,
+    bool cross = false,
+  }) {
     final dir = f.isPlayer1 ? 1.0 : -1.0;
-    final mat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.72)
-      ..emissiveFactor = colorToHdrVec4(color, intensity: 1.25)
-      ..alphaMode = AlphaMode.blend;
-    final node = Node(
-      mesh: Mesh(CuboidGeometry(vm.Vector3(0.18 * scale, 1.35 * scale, 2.2 * scale)), mat),
+    final node = BattleVfxBuilder.buildSlashCrescent(
+      color,
+      dir: dir,
+      scale: scale,
+      cross: cross,
     )..position = vm.Vector3(
-        CyberArenaStage.colToX(f.col) + dir * 1.15,
-        0.9,
-        CyberArenaStage.rowToZ(f.row),
+        f.visualX + dir * 0.95,
+        0.95,
+        f.visualZ,
       );
     scene.add(node);
     _vfxList.add(
@@ -929,9 +1046,83 @@ class NetBattleEngine {
         node: node,
         life: 0.28,
         maxLife: 0.28,
-        riseSpeed: 0.3,
+        riseSpeed: 0.08,
+        expandRate: 0.45,
+        spinRate: 0.0,
+        moveSpeedX: dir * 3.8,
+      ),
+    );
+  }
+
+  void _spawnLightningBolt(int row, int col, Color color) {
+    final node = BattleVfxBuilder.buildLightningBolt(color)
+      ..position = CyberArenaStage.gridToWorld(row, col, y: 0.16);
+    scene.add(node);
+    _vfxList.add(
+      _TransientVfx(
+        node: node,
+        life: 0.34,
+        maxLife: 0.34,
+        riseSpeed: 0.0,
+        expandRate: 0.18,
+        spinRate: 2.0,
+      ),
+    );
+  }
+
+  void _spawnWoodTornado(int row, int col) {
+    final node = BattleVfxBuilder.buildWoodTornado()
+      ..position = CyberArenaStage.gridToWorld(row, col, y: 0.16);
+    scene.add(node);
+    _vfxList.add(
+      _TransientVfx(
+        node: node,
+        life: 0.65,
+        maxLife: 0.65,
+        riseSpeed: 0.22,
+        expandRate: 0.35,
+        spinRate: 14.0,
+      ),
+    );
+  }
+
+  void _spawnExplosionBurst(int row, int col, Color color) {
+    final pos = CyberArenaStage.gridToWorld(row, col, y: 0.35);
+    final sphereMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.78)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFAB00), intensity: 1.55)
+      ..alphaMode = AlphaMode.blend;
+    final core = Node(mesh: Mesh(SphereGeometry(radius: 0.42, segments: 14, rings: 10), sphereMat))
+      ..position = pos;
+    scene.add(core);
+    _vfxList.add(
+      _TransientVfx(
+        node: core,
+        life: 0.36,
+        maxLife: 0.36,
+        riseSpeed: 0.85,
         expandRate: 1.8,
         spinRate: 0.0,
+      ),
+    );
+    _spawnRingBurst(pos, color, expandRate: 3.4, life: 0.38);
+  }
+
+  void _spawnAreaGrabSpear(int row, int col, Color color) {
+    final endPos = CyberArenaStage.gridToWorld(row, col, y: 0.16);
+    final startPos = vm.Vector3(endPos.x, 3.2, endPos.z);
+    final node = BattleVfxBuilder.buildAreaGrabSpear(color)..position = startPos;
+    scene.add(node);
+    _vfxList.add(
+      _TransientVfx(
+        node: node,
+        life: 0.40,
+        maxLife: 0.40,
+        riseSpeed: 0.0,
+        expandRate: 0.0,
+        spinRate: 0.0,
+        startPos: startPos,
+        endPos: endPos,
       ),
     );
   }
@@ -960,7 +1151,12 @@ class NetBattleEngine {
     );
   }
 
-  void _spawnRingBurst(vm.Vector3 pos, Color color) {
+  void _spawnRingBurst(
+    vm.Vector3 pos,
+    Color color, {
+    double expandRate = 3.2,
+    double life = 0.42,
+  }) {
     final mat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.75)
       ..emissiveFactor = colorToHdrVec4(color, intensity: 1.2)
@@ -975,10 +1171,10 @@ class NetBattleEngine {
     _vfxList.add(
       _TransientVfx(
         node: node,
-        life: 0.42,
-        maxLife: 0.42,
-        riseSpeed: 1.2,
-        expandRate: 3.2,
+        life: life,
+        maxLife: life,
+        riseSpeed: 0.9,
+        expandRate: expandRate,
         spinRate: 3.5,
       ),
     );
@@ -986,30 +1182,20 @@ class NetBattleEngine {
 
   void _spawnLaserBeam(FighterState f, Color color) {
     final dir = f.isPlayer1 ? 1.0 : -1.0;
-    final mat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.78)
-      ..emissiveFactor = colorToHdrVec4(color, intensity: 1.55)
-      ..alphaMode = AlphaMode.blend;
-    final node = Node(
-      mesh: Mesh(
-        CylinderGeometry(bottomRadius: 0.24, topRadius: 0.24, height: 8.0, radialSegments: 16),
-        mat,
-      ),
-    )
+    final node = BattleVfxBuilder.buildNeoLaserBeam(color, dir: dir)
       ..position = vm.Vector3(
-        CyberArenaStage.colToX(f.col) + dir * 4.2,
-        0.95,
-        CyberArenaStage.rowToZ(f.row),
-      )
-      ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), math.pi / 2);
+        f.visualX + dir * 4.35,
+        1.02,
+        f.visualZ,
+      );
     scene.add(node);
     _vfxList.add(
       _TransientVfx(
         node: node,
-        life: 0.45,
-        maxLife: 0.45,
+        life: 0.48,
+        maxLife: 0.48,
         riseSpeed: 0.0,
-        expandRate: -0.6,
+        expandRate: -0.45,
         spinRate: 0.0,
       ),
     );
@@ -1197,6 +1383,10 @@ class NetBattleEngine {
       }
 
       p.node.position = vm.Vector3(p.x, p.node.position.y, p.z);
+      if (p.spinRate != 0) {
+        p.spinAngle += p.spinRate * dt;
+        p.node.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), p.spinAngle);
+      }
 
       final target = p.fromPlayer1 ? p2 : p1;
       final attacker = p.fromPlayer1 ? p1 : p2;
@@ -1254,6 +1444,7 @@ class NetBattleEngine {
           s.color,
           crackPanel: s.crackPanel,
           stunSeconds: s.stunSeconds,
+          vfxKind: s.vfxKind,
         );
         _delayedStrikes.removeAt(i);
       }
@@ -1265,15 +1456,30 @@ class NetBattleEngine {
       final v = _vfxList[i];
       v.life -= dt;
       if (v.life <= 0) {
-        scene.root.remove(v.node);
+        (v.parentNode ?? scene.root).remove(v.node);
         _vfxList.removeAt(i);
         continue;
       }
-      final t = 1.0 - (v.life / v.maxLife);
-      final pos = v.node.position;
-      v.node.position = vm.Vector3(pos.x, pos.y + v.riseSpeed * dt, pos.z);
-      final s = (1.0 + t * v.expandRate).clamp(0.1, 4.0);
-      v.node.scale = vm.Vector3.all(s);
+      final t = (1.0 - (v.life / v.maxLife)).clamp(0.0, 1.0);
+      if (v.startPos != null && v.endPos != null) {
+        final sPos = v.startPos!;
+        final ePos = v.endPos!;
+        final x = sPos.x + (ePos.x - sPos.x) * t;
+        final z = sPos.z + (ePos.z - sPos.z) * t;
+        final y = sPos.y + (ePos.y - sPos.y) * t + math.sin(t * math.pi) * v.arcHeight;
+        v.node.position = vm.Vector3(x, y, z);
+      } else if (v.parentNode == null) {
+        final pos = v.node.position;
+        v.node.position = vm.Vector3(
+          pos.x + v.moveSpeedX * dt,
+          pos.y + v.riseSpeed * dt,
+          pos.z,
+        );
+      }
+      if (v.expandRate != 0) {
+        final s = (1.0 + t * v.expandRate).clamp(0.1, 4.0);
+        v.node.scale = vm.Vector3.all(s);
+      }
       if (v.spinRate != 0) {
         v.node.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), t * v.spinRate);
       }

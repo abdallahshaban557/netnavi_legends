@@ -510,6 +510,15 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
+                ChipRangeGrid(
+                  hitCells: chip.rangePreviewCells,
+                  accentColor: chip.accentColor,
+                  isSelf: chip.isSelfRange,
+                  isLockOn: chip.isLockOnRange,
+                  cellSize: 8.5,
+                  label: chip.rangeLabel,
+                ),
+                const SizedBox(width: 12),
                 if (unlocked.contains(chip.id))
                   const Chip(
                     label: Text('OWNED', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),

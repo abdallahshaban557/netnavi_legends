@@ -913,8 +913,8 @@ class _BattleScreenState extends State<BattleScreen> {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          Icon(chip.icon, size: 28, color: chip.accentColor),
-                          const SizedBox(height: 8),
+                          Icon(chip.icon, size: 24, color: chip.accentColor),
+                          const SizedBox(height: 5),
                           Text(
                             chip.name,
                             textAlign: TextAlign.center,
@@ -924,6 +924,15 @@ class _BattleScreenState extends State<BattleScreen> {
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                             ),
+                          ),
+                          const SizedBox(height: 6),
+                          ChipRangeGrid(
+                            hitCells: chip.rangePreviewCells,
+                            accentColor: chip.accentColor,
+                            isSelf: chip.isSelfRange,
+                            isLockOn: chip.isLockOnRange,
+                            cellSize: 7.5,
+                            label: chip.rangeLabel,
                           ),
                           if (isPicked)
                             Padding(

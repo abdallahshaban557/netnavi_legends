@@ -640,3 +640,117 @@ class _ScanlinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
+
+/// Miniature 5×3 tactical range grid showing where a Battle Chip hits
+/// relative to your Navi's tile `(row: 1, col: 0)`.
+class ChipRangeGrid extends StatelessWidget {
+  const ChipRangeGrid({
+    super.key,
+    required this.hitCells,
+    required this.accentColor,
+    this.isSelf = false,
+    this.isLockOn = false,
+    this.cellSize = 9.0,
+    this.label,
+  });
+
+  final Set<(int, int)> hitCells;
+  final Color accentColor;
+  final bool isSelf;
+  final bool isLockOn;
+  final double cellSize;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final grid = Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: const Color(0xFF050C1B),
+        border: Border.all(color: const Color(0x3300E5FF), width: 1.0),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var r = 0; r < 3; r++)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var c = 0; c < 5; c++) _buildCell(r, c),
+              ],
+            ),
+        ],
+      ),
+    );
+
+    if (label == null) return grid;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        grid,
+        const SizedBox(height: 3),
+        Text(
+          label!,
+          style: GameText.mono(8.5, color: accentColor),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCell(int r, int c) {
+    final isOrigin = r == 1 && c == 0;
+    final isHit = hitCells.contains((r, c));
+    final isEnemySide = c >= 2;
+
+    Color fill;
+    Color border;
+    if (isHit) {
+      fill = accentColor.withValues(alpha: 0.85);
+      border = Colors.white.withValues(alpha: 0.9);
+    } else if (isOrigin) {
+      fill = const Color(0xFF1565C0);
+      border = GameColors.cyan;
+    } else {
+      fill = isEnemySide ? const Color(0xFF221022) : const Color(0xFF0D203C);
+      border = isEnemySide ? const Color(0x44FF2A5F) : const Color(0x3300E5FF);
+    }
+
+    return Container(
+      width: cellSize,
+      height: cellSize,
+      margin: const EdgeInsets.all(0.8),
+      decoration: BoxDecoration(
+        color: fill,
+        border: Border.all(color: border, width: 0.7),
+        boxShadow: isHit
+            ? [BoxShadow(color: accentColor.withValues(alpha: 0.6), blurRadius: 3)]
+            : null,
+      ),
+      child: isOrigin
+          ? Center(
+              child: Container(
+                width: cellSize * 0.45,
+                height: cellSize * 0.45,
+                decoration: BoxDecoration(
+                  color: isSelf ? Colors.white : GameColors.cyan,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            )
+          : (isLockOn && isHit
+              ? Center(
+                  child: Container(
+                    width: cellSize * 0.42,
+                    height: cellSize * 0.42,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF040812),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                )
+              : null),
+    );
+  }
+}
+

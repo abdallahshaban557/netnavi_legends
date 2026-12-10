@@ -1094,69 +1094,67 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
         const SizedBox(height: 20),
         _sectionHeader(
           'UNLOCKED CHIP PACK',
-          'Tap + to add to folder • Unlock Mega/Giga chips in the Arena Chip Shop',
+          'Blue dot = your Navi • Lit tiles = attack range • Unlock Mega/Giga in Arena',
+          icon: Icons.style,
         ),
         for (final chip in BattleChipCatalog.all)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Container(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: GameHudFrame(
+              accentColor: unlocked.contains(chip.id)
+                  ? chip.rarity.color
+                  : Colors.white24,
+              borderAlpha: unlocked.contains(chip.id) ? 0.55 : 0.16,
+              cutTL: 10,
+              cutBR: 10,
+              showCornerBrackets: false,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: unlocked.contains(chip.id)
-                    ? const Color(0xFF0D1B33)
-                    : const Color(0xFF081020),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: unlocked.contains(chip.id)
-                      ? chip.rarity.color.withValues(alpha: 0.45)
-                      : Colors.white12,
-                ),
-              ),
+              backgroundColor: unlocked.contains(chip.id)
+                  ? const Color(0xFF0C1A33)
+                  : const Color(0xFF081020),
               child: Row(
                 children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: chip.accentColor.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(8),
+                  ClipPath(
+                    clipper: const ChamferClipper(cutTL: 6, cutBR: 6),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: chip.accentColor.withValues(alpha: 0.18),
+                        border: Border.all(color: chip.accentColor.withValues(alpha: 0.5)),
+                      ),
+                      child: Icon(chip.icon, color: chip.accentColor, size: 18),
                     ),
-                    child: Icon(chip.icon, color: chip.accentColor, size: 18),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              '${chip.name}  [${chip.code}]',
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                              '${chip.name.toUpperCase()} [${chip.code}]',
+                              style: GameText.display(12, letterSpacing: 0.6),
                             ),
-                            const SizedBox(width: 6),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: chip.rarity.color.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
+                              color: chip.rarity.color.withValues(alpha: 0.22),
                               child: Text(
                                 chip.rarity.label,
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  color: chip.rarity.color,
-                                ),
+                                style: GameText.mono(9, color: chip.rarity.color),
                               ),
                             ),
-                            const SizedBox(width: 6),
                             Text(
                               'PWR ${chip.damage}',
-                              style: const TextStyle(color: Colors.amberAccent, fontSize: 11),
+                              style: GameText.mono(10.5, color: GameColors.gold),
                             ),
                           ],
                         ),
+                        const SizedBox(height: 3),
                         Text(
                           chip.description,
                           style: const TextStyle(color: Colors.white60, fontSize: 11),
@@ -1164,23 +1162,29 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 10),
+                  ChipRangeGrid(
+                    hitCells: chip.rangePreviewCells,
+                    accentColor: chip.accentColor,
+                    isSelf: chip.isSelfRange,
+                    isLockOn: chip.isLockOnRange,
+                    cellSize: 8.5,
+                    label: chip.rangeLabel,
+                  ),
+                  const SizedBox(width: 12),
                   if (unlocked.contains(chip.id))
-                    FilledButton.tonal(
+                    GameActionButton(
+                      label: '+ Add',
+                      accentColor: GameColors.cyan,
+                      filled: false,
+                      compact: true,
+                      cutSize: 7,
                       onPressed: folder.length < 12 ? () => addChip(chip.id) : null,
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        minimumSize: Size.zero,
-                      ),
-                      child: const Text('+ Add', style: TextStyle(fontSize: 11)),
                     )
                   else
                     Text(
                       '${chip.costZenny} Z',
-                      style: const TextStyle(
-                        color: Colors.white38,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: GameText.mono(11, color: Colors.white38),
                     ),
                 ],
               ),

@@ -56,6 +56,62 @@ class BattleChip {
   final IconData icon;
   final int costZenny;
   final bool unlockedByDefault;
+
+  /// Short human-readable range badge displayed in Folder, Shop, and Battle Chip Select.
+  String get rangeLabel => switch (kind) {
+        ChipKind.projectile => 'FULL ROW',
+        ChipKind.wideSword => '1×3 FRONT',
+        ChipKind.longSword => '2 AHEAD',
+        ChipKind.crossBlade => 'CROSS 2×3',
+        ChipKind.areaGrab => 'FRONT COL',
+        ChipKind.fireTower => 'FULL ROW',
+        ChipKind.aquaWave => 'FULL ROW',
+        ChipKind.elecPulse => 'LOCK-ON',
+        ChipKind.woodTornado => '2 AHEAD',
+        ChipKind.recover => 'SELF',
+        ChipKind.barrier => 'SELF (3s)',
+        ChipKind.reflector => 'SELF (1.4s)',
+        ChipKind.airHoc => 'ZIGZAG',
+        ChipKind.crackerBomb => '3 AHEAD (1×3)',
+        ChipKind.meteorRain => 'ENEMY FIELD',
+        ChipKind.neoLaser => 'FULL ROW',
+      };
+
+  /// Whether this chip targets the user's own tile (self heal / shield / counter).
+  bool get isSelfRange =>
+      kind == ChipKind.recover ||
+      kind == ChipKind.barrier ||
+      kind == ChipKind.reflector;
+
+  /// Whether this chip locks directly onto the opponent's tile anywhere on the grid.
+  bool get isLockOnRange => kind == ChipKind.elecPulse;
+
+  /// Relative hit tiles on a 3-row × 5-col tactical range diagram where the
+  /// player's Navi stands at `(row: 1, col: 0)` facing right (`+col`).
+  Set<(int, int)> get rangePreviewCells => switch (kind) {
+        ChipKind.projectile ||
+        ChipKind.fireTower ||
+        ChipKind.aquaWave ||
+        ChipKind.neoLaser =>
+          const {(1, 1), (1, 2), (1, 3), (1, 4)},
+        ChipKind.wideSword => const {(0, 1), (1, 1), (2, 1)},
+        ChipKind.longSword => const {(1, 1), (1, 2)},
+        ChipKind.crossBlade => const {(0, 1), (1, 1), (2, 1), (1, 2)},
+        ChipKind.areaGrab => const {(0, 2), (1, 2), (2, 2)},
+        ChipKind.elecPulse => const {(1, 3)},
+        ChipKind.woodTornado => const {(1, 2)},
+        ChipKind.recover || ChipKind.barrier || ChipKind.reflector =>
+          const {(1, 0)},
+        ChipKind.airHoc => const {(0, 2), (1, 1), (1, 3), (2, 2), (2, 4)},
+        ChipKind.crackerBomb => const {(0, 3), (1, 3), (2, 3)},
+        ChipKind.meteorRain => const {
+            (0, 2),
+            (0, 4),
+            (1, 3),
+            (2, 2),
+            (2, 4),
+          },
+      };
 }
 
 /// Complete Mega Man Battle Network-inspired chip library.
