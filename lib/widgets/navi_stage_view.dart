@@ -130,6 +130,7 @@ class _NaviStageViewState extends State<NaviStageView> {
     _stage?.animate(_elapsed);
     _rig?.animate(
       time: _elapsed,
+      dt: safeDt,
       emote: _activeEmote,
       emoteTimer: _emoteTimer,
       chargeRatio: _activeEmote == NaviEmote.charge ? 0.85 : 0.0,

@@ -320,7 +320,7 @@ class _BattleScreenState extends State<BattleScreen> {
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Return to PET'),
+                      child: const Text('Return to Character Selection'),
                     ),
                   ],
                 ),
@@ -1059,7 +1059,7 @@ class _BattleScreenState extends State<BattleScreen> {
                 FilledButton.icon(
                   onPressed: _finishAndExit,
                   icon: const Icon(Icons.check),
-                  label: const Text('Return to PET'),
+                  label: const Text('Return to Character Selection'),
                 ),
               ],
             ),

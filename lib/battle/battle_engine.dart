@@ -33,7 +33,9 @@ class FighterState {
   })  : hp = profile.stats.maxHp,
         maxHp = profile.stats.maxHp,
         visualX = CyberArenaStage.colToX(col),
-        visualZ = CyberArenaStage.rowToZ(row);
+        visualZ = CyberArenaStage.rowToZ(row),
+        moveStartX = CyberArenaStage.colToX(col),
+        moveStartZ = CyberArenaStage.rowToZ(row);
 
   final NetNaviProfile profile;
   final bool isPlayer1;
@@ -43,8 +45,15 @@ class FighterState {
   int col;
   double visualX;
   double visualZ;
+  double moveStartX;
+  double moveStartZ;
+  double moveProgress = 1.0;
+  double moveDuration = 0.15;
   double moveDash = 0.0;
   double dashDirX = 0.0;
+  double dashForward = 0.0;
+  double dashLateral = 0.0;
+  double landSquash = 0.0;
 
   int hp;
   final int maxHp;
@@ -319,7 +328,21 @@ class NetBattleEngine {
       _panelStates[f.row][f.col] = PanelState.broken;
     }
 
-    f.dashDirX = (nextCol - f.col).toDouble();
+    final dColSigned = (nextCol - f.col).toDouble();
+    final dRowSigned = (nextRow - f.row).toDouble();
+    f.moveStartX = f.visualX;
+    f.moveStartZ = f.visualZ;
+    f.moveProgress = 0.0;
+    f.moveDuration = (f.profile.stats.moveCooldown * 0.88).clamp(0.12, 0.19);
+    f.dashDirX = dColSigned;
+    // Fighter-local forward (+Z) and lateral (+X) directions for natural 2D leaning & strides
+    if (f.isPlayer1) {
+      f.dashForward = dColSigned;
+      f.dashLateral = -dRowSigned;
+    } else {
+      f.dashForward = -dColSigned;
+      f.dashLateral = dRowSigned;
+    }
     f.row = nextRow;
     f.col = nextCol;
     f.moveCooldown = f.profile.stats.moveCooldown;
@@ -1026,10 +1049,10 @@ class NetBattleEngine {
   void _updateFighter(FighterState f, double dt) {
     f.moveCooldown = (f.moveCooldown - dt).clamp(0.0, 5.0);
     f.busterCooldown = (f.busterCooldown - dt).clamp(0.0, 5.0);
-    f.busterRecoil = (f.busterRecoil - dt * 4.5).clamp(0.0, 1.0);
-    f.swordSwing = (f.swordSwing - dt * 3.8).clamp(0.0, 1.0);
-    f.hitFlash = (f.hitFlash - dt * 4.2).clamp(0.0, 1.0);
-    f.moveDash = (f.moveDash - dt * 6.5).clamp(0.0, 1.0);
+    f.busterRecoil = (f.busterRecoil - dt * 3.8).clamp(0.0, 1.0);
+    f.swordSwing = (f.swordSwing - dt * 3.1).clamp(0.0, 1.0);
+    f.hitFlash = (f.hitFlash - dt * 4.0).clamp(0.0, 1.0);
+    f.landSquash = (f.landSquash - dt * 5.2).clamp(0.0, 1.0);
     f.reflectorTimer = (f.reflectorTimer - dt).clamp(0.0, 5.0);
     f.stunTimer = (f.stunTimer - dt).clamp(0.0, 5.0);
     f.invulnTimer = (f.invulnTimer - dt).clamp(0.0, 5.0);
@@ -1040,13 +1063,41 @@ class NetBattleEngine {
 
     final targetX = CyberArenaStage.colToX(f.col);
     final targetZ = CyberArenaStage.rowToZ(f.row);
-    final lerp = (dt * 18.0).clamp(0.0, 1.0);
-    f.visualX += (targetX - f.visualX) * lerp;
-    f.visualZ += (targetZ - f.visualZ) * lerp;
+
+    // Smooth cubic ease-in-out glide between tiles with natural landing absorption
+    if (f.moveProgress < 1.0) {
+      f.moveProgress = (f.moveProgress + dt / f.moveDuration).clamp(0.0, 1.0);
+      final t = f.moveProgress;
+      final eased = t * t * (3.0 - 2.0 * t);
+      f.visualX = f.moveStartX + (targetX - f.moveStartX) * eased;
+      f.visualZ = f.moveStartZ + (targetZ - f.moveStartZ) * eased;
+      f.moveDash = 1.0 - t;
+      if (f.moveProgress >= 1.0) {
+        f.visualX = targetX;
+        f.visualZ = targetZ;
+        f.moveDash = 0.0;
+        f.landSquash = 0.62;
+      }
+    } else {
+      final settle = 1.0 - math.exp(-16.0 * dt);
+      f.visualX += (targetX - f.visualX) * settle;
+      f.visualZ += (targetZ - f.visualZ) * settle;
+      f.moveDash = (f.moveDash - dt * 7.0).clamp(0.0, 1.0);
+    }
+
+    // Track opponent angle so head & shoulders naturally follow the rival across rows
+    final opponent = f.isPlayer1 ? p2 : p1;
+    final dxToOpp = opponent.visualX - f.visualX;
+    final dzToOpp = opponent.visualZ - f.visualZ;
+    final distX = f.isPlayer1 ? dxToOpp : -dxToOpp;
+    final lateralZ = f.isPlayer1 ? -dzToOpp : dzToOpp;
+    final opponentAngleYaw = math.atan2(lateralZ, math.max(0.8, distX.abs()));
 
     f.rig.root.position = vm.Vector3(f.visualX, 0.16, f.visualZ);
     f.rig.animate(
       time: elapsed,
+      dt: dt,
+      inCombat: true,
       busterRecoil: f.busterRecoil,
       swordSwing: f.swordSwing,
       hitFlash: f.hitFlash,
@@ -1055,6 +1106,11 @@ class NetBattleEngine {
       isReflector: f.reflectorTimer > 0,
       moveDash: f.moveDash,
       dashDirX: f.dashDirX,
+      dashForward: f.dashForward,
+      dashLateral: f.dashLateral,
+      landSquash: f.landSquash,
+      opponentAngleYaw: opponentAngleYaw,
+      stunned: f.stunTimer > 0,
       defeated: f.isDefeated,
     );
   }

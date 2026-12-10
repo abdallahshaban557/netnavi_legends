@@ -221,7 +221,10 @@ class _PetHomeShellState extends State<PetHomeShell> {
             onBattle: () => setState(() => _view = _ShellView.battle),
           ),
         _ShellView.customize => NaviLabScreen(appState: state),
-        _ShellView.battle => ArenaLobbyScreen(appState: state),
+        _ShellView.battle => ArenaLobbyScreen(
+            appState: state,
+            onReturnToRoster: () => setState(() => _view = _ShellView.roster),
+          ),
       },
     );
   }

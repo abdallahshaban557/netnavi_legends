@@ -7,17 +7,23 @@ import 'package:netnavi_legends/models/navi_models.dart';
 import 'package:netnavi_legends/scene/sculpted_geometry.dart';
 
 /// Holds live references to an articulated 3D NetNavi node hierarchy so the
-/// game loop can smoothly animate breathing, dashing, buster shots, blade
-/// swings, charging aura, barriers, hit flashes, and emotes.
+/// game loop can smoothly animate athletic combat stances, damped dashes,
+/// elbow/knee flexion, torso twists, buster shots, blade slashes, hit stagger,
+/// charging aura, barriers, and studio poses.
 class NaviRig {
   NaviRig({
     required this.root,
     required this.bodyPivot,
+    required this.torsoPivot,
     required this.headNode,
     required this.leftArmPivot,
+    required this.leftElbowPivot,
     required this.rightArmPivot,
+    required this.rightElbowPivot,
     required this.leftLegPivot,
+    required this.leftKneePivot,
     required this.rightLegPivot,
+    required this.rightKneePivot,
     required this.weaponNode,
     required this.backModuleNode,
     required this.barrierNode,
@@ -32,11 +38,16 @@ class NaviRig {
 
   final Node root;
   final Node bodyPivot;
+  final Node torsoPivot;
   final Node headNode;
   final Node leftArmPivot;
+  final Node leftElbowPivot;
   final Node rightArmPivot;
+  final Node rightElbowPivot;
   final Node leftLegPivot;
+  final Node leftKneePivot;
   final Node rightLegPivot;
+  final Node rightKneePivot;
   final Node weaponNode;
   final Node backModuleNode;
   final Node barrierNode;
@@ -48,9 +59,43 @@ class NaviRig {
   final List<PhysicallyBasedMaterial> glowMaterials;
   final Color baseGlowColor;
 
+  // Smoothed joint animation state (eliminates robotic single-frame snaps!)
+  bool _poseInit = false;
+  double _bodyY = 0.0;
+  double _bodyPitch = 0.0;
+  double _bodyRoll = 0.0;
+  double _torsoYaw = 0.0;
+  double _torsoPitch = 0.0;
+  double _torsoRoll = 0.0;
+  double _headYaw = 0.0;
+  double _headPitch = 0.0;
+  double _rArmYaw = 0.0;
+  double _rArmPitch = 0.0;
+  double _rArmRoll = 0.0;
+  double _rElbow = 0.0;
+  double _lArmYaw = 0.0;
+  double _lArmPitch = 0.0;
+  double _lArmRoll = 0.0;
+  double _lElbow = 0.0;
+  double _lHipPitch = 0.0;
+  double _lHipRoll = 0.0;
+  double _lKnee = 0.0;
+  double _rHipPitch = 0.0;
+  double _rHipRoll = 0.0;
+  double _rKnee = 0.0;
+  double _defeatProgress = 0.0;
+
+  double _damp(double current, double target, double speed, double dt) {
+    if (!_poseInit) return target;
+    final t = 1.0 - math.exp(-speed * dt);
+    return current + (target - current) * t;
+  }
+
   /// Updates the articulated 3D pose for combat or studio presentation.
   void animate({
     required double time,
+    double dt = 0.016,
+    bool inCombat = false,
     double busterRecoil = 0.0,
     double swordSwing = 0.0,
     double hitFlash = 0.0,
@@ -59,86 +104,286 @@ class NaviRig {
     bool isReflector = false,
     double moveDash = 0.0,
     double dashDirX = 0.0,
+    double dashForward = 0.0,
+    double dashLateral = 0.0,
+    double landSquash = 0.0,
+    double opponentAngleYaw = 0.0,
+    bool stunned = false,
     NaviEmote emote = NaviEmote.idle,
     double emoteTimer = 0.0,
     bool defeated = false,
   }) {
+    final safeDt = dt.clamp(0.001, 0.05);
+
     if (defeated) {
-      bodyPivot.position = vm.Vector3(0, 0.18, 0);
-      bodyPivot.rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), 0.75);
-      bodyPivot.scale = vm.Vector3.all(0.78);
+      _defeatProgress = (_defeatProgress + safeDt * 2.8).clamp(0.0, 1.0);
+      final ease = 1.0 - math.pow(1.0 - _defeatProgress, 3).toDouble();
+      bodyPivot.position = vm.Vector3(0, -0.34 * ease, -0.14 * ease);
+      bodyPivot.rotation = vm.Quaternion.euler(0.15 * ease, 0.42 * ease, 0.12 * ease);
+      bodyPivot.scale = vm.Vector3.all(1.0);
+      torsoPivot.rotation = vm.Quaternion.euler(0, 0.58 * ease, 0);
+      headNode.rotation = vm.Quaternion.euler(0, 0.45 * ease, 0.15 * ease);
+      leftLegPivot.rotation = vm.Quaternion.euler(0, -1.15 * ease, -0.12);
+      leftKneePivot.rotation = vm.Quaternion.euler(0, 1.85 * ease, 0);
+      rightLegPivot.rotation = vm.Quaternion.euler(0, -0.85 * ease, 0.15);
+      rightKneePivot.rotation = vm.Quaternion.euler(0, 1.65 * ease, 0);
+      leftArmPivot.rotation = vm.Quaternion.euler(0, 0.25 * ease, -0.35 * ease);
+      leftElbowPivot.rotation = vm.Quaternion.euler(0, -0.45 * ease, 0);
+      rightArmPivot.rotation = vm.Quaternion.euler(0, 0.35 * ease, 0.40 * ease);
+      rightElbowPivot.rotation = vm.Quaternion.euler(0, -0.35 * ease, 0);
       barrierNode.visible = false;
       chargeAuraNode.visible = false;
       return;
     }
+    _defeatProgress = 0.0;
 
-    // Grounded subtle breathing rise + athletic dash/celebrate hops
-    final bob = math.sin(time * 2.5) * 0.016;
-    final dashHop = math.sin(moveDash * math.pi) * 0.15;
+    // Smooth parabolic dash hop (only lifts gently when moving between tiles)
+    final dashArc = math.sin(moveDash * math.pi);
+    final dashHop = dashArc * 0.11;
     final celebrateHop = emote == NaviEmote.celebrate && emoteTimer > 0
         ? math.sin(emoteTimer * 10.0).abs() * 0.16
         : 0.0;
 
-    bodyPivot.position = vm.Vector3(0, bob + dashHop + celebrateHop, 0);
+    // Normalize directional dash signals (supports legacy dashDirX + full 2D forward/lateral)
+    final fwdDash = dashForward != 0.0 ? dashForward : dashDirX;
+    final latDash = dashLateral;
+
+    // ---- TARGET JOINT ANGLES ----
+    double targetBodyY;
+    double targetBodyPitch;
+    double targetBodyRoll;
+    double targetTorsoYaw;
+    double targetTorsoPitch;
+    double targetTorsoRoll;
+    double targetHeadYaw;
+    double targetHeadPitch;
+    double targetRArmYaw;
+    double targetRArmPitch;
+    double targetRArmRoll;
+    double targetRElbow;
+    double targetLArmYaw;
+    double targetLArmPitch;
+    double targetLArmRoll;
+    double targetLElbow;
+    double targetLHipPitch;
+    double targetLHipRoll;
+    double targetLKnee;
+    double targetRHipPitch;
+    double targetRHipRoll;
+    double targetRKnee;
+
+    if (inCombat) {
+      // Dynamic athletic fighting stance with living breathing rhythm & weight shift!
+      final rhythm = math.sin(time * 4.4);
+      final slowShift = math.sin(time * 2.2);
+      final stanceCrouch = 0.28 + rhythm * 0.035 + landSquash * 0.28;
+
+      // Grounded hip drop compensating for knee bend + landing squash + agile hop
+      targetBodyY = -0.055 - landSquash * 0.055 + rhythm * 0.014 + dashHop;
+
+      // Lean body naturally into 2D dash momentum (forward/back pitch + lateral strafe roll)
+      targetBodyPitch = (fwdDash * dashArc * 0.24) - hitFlash * 0.20;
+      targetBodyRoll = (-latDash * dashArc * 0.26) +
+          slowShift * 0.03 +
+          (hitFlash > 0 ? math.sin(time * 50) * 0.10 * hitFlash : 0.0);
+
+      // Upper torso: tactical angled boxing stance, tracking opponent + twisting into attacks
+      targetTorsoYaw = 0.22 + (opponentAngleYaw * 0.35).clamp(-0.28, 0.28) + slowShift * 0.04;
+      targetTorsoPitch = 0.10 + (fwdDash * dashArc * 0.12) - hitFlash * 0.18;
+      targetTorsoRoll = -latDash * dashArc * 0.12;
+
+      // Head locked smoothly onto opponent (or dazed sway when stunned)
+      targetHeadYaw = stunned
+          ? math.sin(time * 8.5) * 0.42
+          : (-0.18 + (opponentAngleYaw * 0.55).clamp(-0.42, 0.42));
+      targetHeadPitch = stunned
+          ? 0.18 + math.sin(time * 6.0) * 0.08
+          : (-0.06 + hitFlash * 0.22);
+
+      // Combat ready arms: right weapon poised forward with natural elbow bend, left guard up!
+      targetRArmYaw = -0.10;
+      targetRArmPitch = -0.58 + rhythm * 0.04;
+      targetRArmRoll = 0.18;
+      targetRElbow = 0.62 - rhythm * 0.04;
+
+      targetLArmYaw = 0.22;
+      targetLArmPitch = -0.52 - rhythm * 0.05;
+      targetLArmRoll = -0.22;
+      targetLElbow = 0.92 + rhythm * 0.05;
+
+      // Legs: athletic split stance with real bent knees + directional dash stride!
+      final strideFwd = fwdDash * dashArc * 0.46;
+      final strideLat = latDash * dashArc * 0.26;
+      targetLHipPitch = -0.24 - stanceCrouch * 0.45 + strideFwd;
+      targetLHipRoll = -0.09 - strideLat * 0.5;
+      targetLKnee = stanceCrouch * 1.15 + dashArc * 0.28;
+
+      targetRHipPitch = 0.06 - stanceCrouch * 0.38 - strideFwd;
+      targetRHipRoll = 0.09 + strideLat * 0.5;
+      targetRKnee = stanceCrouch * 1.05 + dashArc * 0.22;
+
+      // ---- COMBAT ATTACK & REACTION OVERRIDES (blended smoothly!) ----
+      if (swordSwing > 0.01) {
+        // 3-phase slash: brief wind-up -> explosive diagonal cleave -> follow-through!
+        final p = 1.0 - swordSwing; // 0..1
+        final swingEase = p < 0.22
+            ? -(p / 0.22) * 0.45 // quick athletic wind-up
+            : -0.45 + math.sin(((p - 0.22) / 0.78).clamp(0.0, 1.0) * math.pi * 0.5) * 1.95;
+        targetTorsoYaw = -0.48 + swingEase * 0.72;
+        targetTorsoPitch = 0.18 + math.sin(p * math.pi) * 0.14;
+        targetRArmYaw = -0.85 + swingEase * 1.35;
+        targetRArmPitch = -1.28 + swingEase * 0.22;
+        targetRArmRoll = 0.48 - swingEase * 0.55;
+        targetRElbow = 0.22 + (1.0 - math.sin(p * math.pi)) * 0.35;
+        // Off-hand pulls back for athletic rotational counterbalance
+        targetLArmYaw = 0.35;
+        targetLArmPitch = 0.15;
+        targetLArmRoll = -0.45;
+        targetLElbow = 0.65;
+      } else if (busterRecoil > 0.01 || chargeRatio > 0.05) {
+        // Extended aiming posture + crisp physical kickback recoil
+        final recoilCurve = math.pow(busterRecoil, 1.4).toDouble();
+        final aimBlend = math.max(chargeRatio > 0.05 ? 1.0 : 0.0, (busterRecoil * 1.4).clamp(0.0, 1.0));
+        targetTorsoYaw = 0.36 * aimBlend + recoilCurve * 0.18;
+        targetTorsoPitch = 0.06 - recoilCurve * 0.12;
+        targetRArmYaw = -0.14 * aimBlend;
+        targetRArmPitch = -1.36 - recoilCurve * 0.24;
+        targetRArmRoll = 0.08 + recoilCurve * 0.06;
+        targetRElbow = 0.14 + recoilCurve * 0.36;
+        // Left arm braces backward during fire/charge
+        targetLArmPitch = -0.20 + recoilCurve * 0.22;
+        targetLArmRoll = -0.34;
+        targetLElbow = 0.78;
+      }
+
+      if (hitFlash > 0.08) {
+        // Natural staggered flinch when struck
+        targetRArmRoll += 0.32 * hitFlash;
+        targetLArmRoll -= 0.36 * hitFlash;
+        targetRElbow += 0.25 * hitFlash;
+        targetLElbow += 0.20 * hitFlash;
+        targetLKnee += 0.22 * hitFlash;
+        targetRKnee += 0.22 * hitFlash;
+      }
+    } else {
+      // Calm, grounded hero presentation stance (Roster Showcase & Navi Lab 3D)
+      final breathe = math.sin(time * 2.4);
+      targetBodyY = breathe * 0.012 + dashHop + celebrateHop;
+      targetBodyPitch = hitFlash > 0 ? -0.20 * hitFlash : 0.015 * math.sin(time * 1.8);
+      targetBodyRoll = (-fwdDash * moveDash * 0.22) +
+          (hitFlash > 0 ? math.sin(time * 55) * 0.12 * hitFlash : 0.0);
+
+      targetTorsoYaw = math.sin(time * 1.2) * 0.04;
+      targetTorsoPitch = breathe * 0.015;
+      targetTorsoRoll = 0.0;
+
+      targetHeadYaw = math.sin(time * 1.1) * 0.08;
+      targetHeadPitch = math.sin(time * 1.7) * 0.025;
+      if (emote == NaviEmote.scan && emoteTimer > 0) {
+        targetHeadYaw = math.sin(time * 6.0) * 0.45;
+        targetHeadPitch = -0.08;
+      } else if (emote == NaviEmote.wave && emoteTimer > 0) {
+        targetHeadYaw = 0.16;
+        targetHeadPitch = -0.05;
+      }
+
+      // Natural slightly relaxed arms with soft elbow bend (not stiff sticks!)
+      targetRArmYaw = -0.05;
+      targetRArmPitch = -0.14 + breathe * 0.03;
+      targetRArmRoll = 0.12;
+      targetRElbow = 0.18;
+
+      targetLArmYaw = 0.05;
+      targetLArmPitch = 0.06 - breathe * 0.03;
+      targetLArmRoll = -0.13;
+      targetLElbow = 0.22;
+
+      if (emote == NaviEmote.wave && emoteTimer > 0) {
+        final waveOsc = math.sin(time * 14.0) * 0.35;
+        targetLArmYaw = 0.0;
+        targetLArmPitch = -0.30;
+        targetLArmRoll = -2.45 + waveOsc;
+        targetLElbow = 0.45;
+      } else if (emote == NaviEmote.celebrate && emoteTimer > 0) {
+        targetLArmPitch = -0.25;
+        targetLArmRoll = -2.65;
+        targetLElbow = 0.25;
+        targetRArmPitch = -0.25;
+        targetRArmRoll = 2.65;
+        targetRElbow = 0.25;
+      } else if (emote == NaviEmote.focusSync) {
+        targetLArmYaw = 0.35;
+        targetLArmPitch = -0.85;
+        targetLArmRoll = -0.30;
+        targetLElbow = 0.55;
+        targetRArmYaw = -0.35;
+        targetRArmPitch = -0.85;
+        targetRArmRoll = 0.30;
+        targetRElbow = 0.55;
+      } else if (emote == NaviEmote.charge && emoteTimer > 0) {
+        targetRArmYaw = 0.22;
+        targetRArmPitch = -1.32;
+        targetRArmRoll = 0.12;
+        targetRElbow = 0.15;
+      }
+
+      // Subtle natural planted stance with slight athletic knee ease
+      targetLHipPitch = -0.03;
+      targetLHipRoll = -0.05;
+      targetLKnee = 0.06;
+      targetRHipPitch = 0.03;
+      targetRHipRoll = 0.05;
+      targetRKnee = 0.06;
+    }
+
+    // ---- SMOOTH DAMPED INTERPOLATION ACROSS ALL JOINTS ----
+    final bodySpeed = inCombat ? 18.0 : 12.0;
+    final limbSpeed = (swordSwing > 0.01 || busterRecoil > 0.15) ? 28.0 : 15.0;
+
+    _bodyY = _damp(_bodyY, targetBodyY, bodySpeed, safeDt);
+    _bodyPitch = _damp(_bodyPitch, targetBodyPitch, bodySpeed, safeDt);
+    _bodyRoll = _damp(_bodyRoll, targetBodyRoll, bodySpeed, safeDt);
+    _torsoYaw = _damp(_torsoYaw, targetTorsoYaw, limbSpeed, safeDt);
+    _torsoPitch = _damp(_torsoPitch, targetTorsoPitch, bodySpeed, safeDt);
+    _torsoRoll = _damp(_torsoRoll, targetTorsoRoll, bodySpeed, safeDt);
+    _headYaw = _damp(_headYaw, targetHeadYaw, 14.0, safeDt);
+    _headPitch = _damp(_headPitch, targetHeadPitch, 14.0, safeDt);
+
+    _rArmYaw = _damp(_rArmYaw, targetRArmYaw, limbSpeed, safeDt);
+    _rArmPitch = _damp(_rArmPitch, targetRArmPitch, limbSpeed, safeDt);
+    _rArmRoll = _damp(_rArmRoll, targetRArmRoll, limbSpeed, safeDt);
+    _rElbow = _damp(_rElbow, targetRElbow, limbSpeed, safeDt);
+
+    _lArmYaw = _damp(_lArmYaw, targetLArmYaw, limbSpeed, safeDt);
+    _lArmPitch = _damp(_lArmPitch, targetLArmPitch, limbSpeed, safeDt);
+    _lArmRoll = _damp(_lArmRoll, targetLArmRoll, limbSpeed, safeDt);
+    _lElbow = _damp(_lElbow, targetLElbow, limbSpeed, safeDt);
+
+    _lHipPitch = _damp(_lHipPitch, targetLHipPitch, bodySpeed, safeDt);
+    _lHipRoll = _damp(_lHipRoll, targetLHipRoll, bodySpeed, safeDt);
+    _lKnee = _damp(_lKnee, targetLKnee, bodySpeed, safeDt);
+    _rHipPitch = _damp(_rHipPitch, targetRHipPitch, bodySpeed, safeDt);
+    _rHipRoll = _damp(_rHipRoll, targetRHipRoll, bodySpeed, safeDt);
+    _rKnee = _damp(_rKnee, targetRKnee, bodySpeed, safeDt);
+    _poseInit = true;
+
+    bodyPivot.position = vm.Vector3(0, _bodyY, 0);
     bodyPivot.scale = vm.Vector3.all(1.0);
+    bodyPivot.rotation = vm.Quaternion.euler(0, _bodyPitch, _bodyRoll);
+    torsoPivot.rotation = vm.Quaternion.euler(_torsoYaw, _torsoPitch, _torsoRoll);
+    headNode.rotation = vm.Quaternion.euler(_headYaw, _headPitch, 0);
 
-    // Subtle heroic lean into dashes or hits
-    final tiltZ = (-dashDirX * moveDash * 0.24) +
-        (hitFlash > 0 ? math.sin(time * 55) * 0.14 * hitFlash : 0.0);
-    final tiltX = hitFlash > 0 ? -0.22 * hitFlash : 0.02 * math.sin(time * 1.9);
-    bodyPivot.rotation = vm.Quaternion.euler(0, tiltX, tiltZ);
+    rightArmPivot.rotation = vm.Quaternion.euler(_rArmYaw, _rArmPitch, _rArmRoll);
+    rightElbowPivot.rotation = vm.Quaternion.euler(0, -_rElbow, 0);
 
-    // Head subtle natural micro-motion
-    double headYaw = math.sin(time * 1.1) * 0.09;
-    double headPitch = math.sin(time * 1.7) * 0.03;
-    if (emote == NaviEmote.scan && emoteTimer > 0) {
-      headYaw = math.sin(time * 6.0) * 0.45;
-      headPitch = -0.08;
-    } else if (emote == NaviEmote.wave && emoteTimer > 0) {
-      headYaw = 0.16;
-      headPitch = -0.05;
-    }
-    headNode.rotation = vm.Quaternion.euler(headYaw, headPitch, 0);
+    leftArmPivot.rotation = vm.Quaternion.euler(_lArmYaw, _lArmPitch, _lArmRoll);
+    leftElbowPivot.rotation = vm.Quaternion.euler(0, -_lElbow, 0);
 
-    // Right arm (weapon arm): aim forward during buster shot, slash during sword
-    if (swordSwing > 0.01) {
-      final swingAngle = -1.3 + (1.0 - swordSwing) * 2.5;
-      rightArmPivot.rotation = vm.Quaternion.euler(swingAngle, -1.25, -0.35);
-    } else if (busterRecoil > 0.01 || chargeRatio > 0.05) {
-      final kick = -1.45 - busterRecoil * 0.22;
-      rightArmPivot.rotation = vm.Quaternion.euler(0, kick, 0.05);
-    } else if (emote == NaviEmote.charge && emoteTimer > 0) {
-      rightArmPivot.rotation = vm.Quaternion.euler(0.25, -1.35, 0.15);
-    } else {
-      rightArmPivot.rotation = vm.Quaternion.euler(
-        -0.06,
-        -0.18 + math.sin(time * 2.5) * 0.04,
-        0.13,
-      );
-    }
+    leftLegPivot.rotation = vm.Quaternion.euler(0.05, _lHipPitch, _lHipRoll);
+    leftKneePivot.rotation = vm.Quaternion.euler(0, _lKnee, 0);
 
-    // Left arm: wave / guard / athletic balance
-    if (emote == NaviEmote.wave && emoteTimer > 0) {
-      final waveOsc = math.sin(time * 14.0) * 0.35;
-      leftArmPivot.rotation = vm.Quaternion.euler(0, -0.3, -2.55 + waveOsc);
-    } else if (emote == NaviEmote.celebrate && emoteTimer > 0) {
-      leftArmPivot.rotation = vm.Quaternion.euler(0, -0.2, -2.7);
-      rightArmPivot.rotation = vm.Quaternion.euler(0, -0.2, 2.7);
-    } else if (emote == NaviEmote.focusSync) {
-      leftArmPivot.rotation = vm.Quaternion.euler(0.35, -0.85, -0.3);
-      rightArmPivot.rotation = vm.Quaternion.euler(-0.35, -0.85, 0.3);
-    } else {
-      leftArmPivot.rotation = vm.Quaternion.euler(
-        0.06,
-        0.14 - math.sin(time * 2.5) * 0.04,
-        -0.14,
-      );
-    }
-
-    // Athletic planted stance / dash stride
-    final legSwing = moveDash * 0.42;
-    leftLegPivot.rotation = vm.Quaternion.euler(0.06, legSwing, -0.055);
-    rightLegPivot.rotation = vm.Quaternion.euler(-0.06, -legSwing, 0.055);
+    rightLegPivot.rotation = vm.Quaternion.euler(-0.05, _rHipPitch, _rHipRoll);
+    rightKneePivot.rotation = vm.Quaternion.euler(0, _rKnee, 0);
 
     // Back module gentle animation
     if (backModuleNode.name == 'back_halo') {
@@ -369,6 +614,10 @@ class NaviMeshBuilder {
       );
     }
 
+    // Articulated upper-body pivot at waist so torso twists naturally during attacks & dashes
+    final torsoPivot = Node(name: 'torso_pivot')..position = vm.Vector3(0, 0.90, 0);
+    bodyPivot.add(torsoPivot);
+
     // Anatomical tapered carbon-weave abdomen/waist core (replaces straight cylinder!)
     final waist = Node(
       name: 'waist',
@@ -384,8 +633,8 @@ class NaviMeshBuilder {
         ),
         carbonUndersuitMat,
       ),
-    )..position = vm.Vector3(0, 0.99, 0);
-    bodyPivot.add(waist);
+    )..position = vm.Vector3(0, 0.09, 0);
+    torsoPivot.add(waist);
 
     // Layered anatomical abdominal armor segments on front + spine plates on back
     for (var i = 0; i < 3; i++) {
@@ -478,8 +727,8 @@ class NaviMeshBuilder {
         ),
         primaryMat,
       ),
-    )..position = vm.Vector3(0, 1.21, 0);
-    bodyPivot.add(chest);
+    )..position = vm.Vector3(0, 0.31, 0);
+    torsoPivot.add(chest);
 
     // Sculpted armored collar gorget wrapping the base of the neck
     chest.add(
@@ -672,8 +921,8 @@ class NaviMeshBuilder {
     // =========================================================================
     // 2. ANATOMICAL NECK, SCULPTED HEAD/JAW & CONTOURED ARMORED HELMET
     // =========================================================================
-    final headNode = Node(name: 'head')..position = vm.Vector3(0, 1.52, 0.008);
-    bodyPivot.add(headNode);
+    final headNode = Node(name: 'head')..position = vm.Vector3(0, 0.62, 0.008);
+    torsoPivot.add(headNode);
 
     // Sculpted anatomical neck + twin titanium tendon struts
     headNode.add(
@@ -1214,21 +1463,24 @@ class NaviMeshBuilder {
       );
     }
 
-    // ---- LEFT ARM (Off-hand with sculpted vambrace & articulated hand) ----
-    final leftArmPivot = Node(name: 'left_arm')..position = vm.Vector3(-shoulderX, 1.30, 0);
-    bodyPivot.add(leftArmPivot);
+    // ---- LEFT ARM (Off-hand with articulated elbow, sculpted vambrace & hand) ----
+    final leftArmPivot = Node(name: 'left_arm')..position = vm.Vector3(-shoulderX, 0.40, 0);
+    torsoPivot.add(leftArmPivot);
     attachSculptedUpperArm(leftArmPivot, -1.0);
 
+    final leftElbowPivot = Node(name: 'left_elbow')..position = vm.Vector3(0, -0.275, 0);
+    leftArmPivot.add(leftElbowPivot);
+
     // Sculpted tapered forearm gauntlet
-    leftArmPivot.add(
+    leftElbowPivot.add(
       Node(
         mesh: Mesh(
           SculptedGeometry.loft(
             const [
-              LoftRing(y: -0.535, rx: 0.062, rzFront: 0.064, rzBack: 0.068, superellipse: 3.0, hardEdge: true),
-              LoftRing(y: -0.460, rx: 0.076, rzFront: 0.080, rzBack: 0.086, superellipse: 3.1, backRidge: 0.016),
-              LoftRing(y: -0.355, rx: 0.078, rzFront: 0.082, rzBack: 0.088, superellipse: 3.0, backRidge: 0.018),
-              LoftRing(y: -0.295, rx: 0.062, rzFront: 0.066, rzBack: 0.070, superellipse: 2.6),
+              LoftRing(y: -0.260, rx: 0.062, rzFront: 0.064, rzBack: 0.068, superellipse: 3.0, hardEdge: true),
+              LoftRing(y: -0.185, rx: 0.076, rzFront: 0.080, rzBack: 0.086, superellipse: 3.1, backRidge: 0.016),
+              LoftRing(y: -0.080, rx: 0.078, rzFront: 0.082, rzBack: 0.088, superellipse: 3.0, backRidge: 0.018),
+              LoftRing(y: -0.020, rx: 0.062, rzFront: 0.066, rzBack: 0.070, superellipse: 2.6),
             ],
             segments: 20,
           ),
@@ -1237,7 +1489,7 @@ class NaviMeshBuilder {
       ),
     );
     // Glowing wrist data-link band on forearm
-    leftArmPivot.add(
+    leftElbowPivot.add(
       Node(
         mesh: Mesh(
           SculptedGeometry.beveledPlate(
@@ -1248,12 +1500,12 @@ class NaviMeshBuilder {
           ),
           glowMat,
         ),
-      )..position = vm.Vector3(-0.076, -0.42, 0.015),
+      )..position = vm.Vector3(-0.076, -0.145, 0.015),
     );
 
     if (profile.weapon == WeaponStyle.twinGauntlets) {
       // Heavy armored power-fist gauntlet on left hand
-      leftArmPivot.add(
+      leftElbowPivot.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.beveledPlate(
@@ -1267,9 +1519,9 @@ class NaviMeshBuilder {
             ),
             secondaryMat,
           ),
-        )..position = vm.Vector3(0, -0.59, 0.012),
+        )..position = vm.Vector3(0, -0.315, 0.012),
       );
-      leftArmPivot.add(
+      leftElbowPivot.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.beveledPlate(
@@ -1280,12 +1532,12 @@ class NaviMeshBuilder {
             ),
             glowMat,
           ),
-        )..position = vm.Vector3(0, -0.625, 0.015),
+        )..position = vm.Vector3(0, -0.350, 0.015),
       );
     } else {
       // Sculpted armored hand (palm + knuckle plate + curled fingers + thumb)
-      final leftHand = Node(name: 'left_hand')..position = vm.Vector3(0, -0.575, 0.005);
-      leftArmPivot.add(leftHand);
+      final leftHand = Node(name: 'left_hand')..position = vm.Vector3(0, -0.300, 0.005);
+      leftElbowPivot.add(leftHand);
       leftHand.add(
         Node(
           mesh: Mesh(
@@ -1336,13 +1588,16 @@ class NaviMeshBuilder {
       );
     }
 
-    // ---- RIGHT ARM (Primary Weapon Arm!) ----
-    final rightArmPivot = Node(name: 'right_arm')..position = vm.Vector3(shoulderX, 1.30, 0);
-    bodyPivot.add(rightArmPivot);
+    // ---- RIGHT ARM (Primary Weapon Arm with articulated elbow!) ----
+    final rightArmPivot = Node(name: 'right_arm')..position = vm.Vector3(shoulderX, 0.40, 0);
+    torsoPivot.add(rightArmPivot);
     attachSculptedUpperArm(rightArmPivot, 1.0);
 
-    final weaponNode = Node(name: 'weapon_rig')..position = vm.Vector3(0, -0.30, 0);
-    rightArmPivot.add(weaponNode);
+    final rightElbowPivot = Node(name: 'right_elbow')..position = vm.Vector3(0, -0.275, 0);
+    rightArmPivot.add(rightElbowPivot);
+
+    final weaponNode = Node(name: 'weapon_rig')..position = vm.Vector3(0, -0.025, 0);
+    rightElbowPivot.add(weaponNode);
 
     switch (profile.weapon) {
       case WeaponStyle.plasmaBuster:
@@ -1567,8 +1822,8 @@ class NaviMeshBuilder {
         BackModuleStyle.holoWings => 'back_wings',
         _ => 'back_module',
       },
-    )..position = vm.Vector3(0, 1.24, -0.165 * chestDepthScale);
-    bodyPivot.add(backModuleNode);
+    )..position = vm.Vector3(0, 0.34, -0.165 * chestDepthScale);
+    torsoPivot.add(backModuleNode);
 
     switch (profile.backModule) {
       case BackModuleStyle.none:
@@ -1717,7 +1972,7 @@ class NaviMeshBuilder {
           );
         }
       case BackModuleStyle.dataHalo:
-        backModuleNode.position = vm.Vector3(0, 1.34, -0.22);
+        backModuleNode.position = vm.Vector3(0, 0.44, -0.22);
         backModuleNode.add(
           Node(
             mesh: Mesh(
@@ -1784,7 +2039,7 @@ class NaviMeshBuilder {
     // =========================================================================
     // 5. SCULPTED ANATOMICAL LEGS, ARTICULATED KNEES & ERGONOMIC COMBAT BOOTS
     // =========================================================================
-    Node buildLeg(String name, double side) {
+    ({Node hip, Node knee}) buildLeg(String name, double side) {
       final hip = Node(name: name)..position = vm.Vector3(side * 0.118, 0.80, 0);
 
       // Sculpted muscular thigh (fuller upper quadriceps & hamstring tapering cleanly to knee)
@@ -1873,17 +2128,21 @@ class NaviMeshBuilder {
         )..position = vm.Vector3(0, -0.355, 0.100),
       );
 
+      // Articulated knee pivot parenting the lower leg greave & boot!
+      final knee = Node(name: '${name}_knee')..position = vm.Vector3(0, -0.365, 0);
+      hip.add(knee);
+
       // Sculpted anatomical calf & armored shin greave (pronounced shin keel + curved calf muscle!)
-      hip.add(
+      knee.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.loft(
               const [
-                LoftRing(y: -0.710, rx: 0.072, rzFront: 0.092, rzBack: 0.072, zOffset: 0.010, superellipse: 3.1, frontRidge: 0.016, hardEdge: true),
-                LoftRing(y: -0.620, rx: 0.084, rzFront: 0.095, rzBack: 0.088, zOffset: -0.004, superellipse: 2.9, frontRidge: 0.022),
-                LoftRing(y: -0.490, rx: 0.096, rzFront: 0.092, rzBack: 0.118, zOffset: -0.012, superellipse: 2.7, frontRidge: 0.024, backRidge: 0.014),
-                LoftRing(y: -0.390, rx: 0.086, rzFront: 0.084, rzBack: 0.092, zOffset: -0.004, superellipse: 2.8, frontRidge: 0.018, hardEdge: true),
-                LoftRing(y: -0.365, rx: 0.068, rzFront: 0.068, rzBack: 0.072, superellipse: 2.4),
+                LoftRing(y: -0.345, rx: 0.072, rzFront: 0.092, rzBack: 0.072, zOffset: 0.010, superellipse: 3.1, frontRidge: 0.016, hardEdge: true),
+                LoftRing(y: -0.255, rx: 0.084, rzFront: 0.095, rzBack: 0.088, zOffset: -0.004, superellipse: 2.9, frontRidge: 0.022),
+                LoftRing(y: -0.125, rx: 0.096, rzFront: 0.092, rzBack: 0.118, zOffset: -0.012, superellipse: 2.7, frontRidge: 0.024, backRidge: 0.014),
+                LoftRing(y: -0.025, rx: 0.086, rzFront: 0.084, rzBack: 0.092, zOffset: -0.004, superellipse: 2.8, frontRidge: 0.018, hardEdge: true),
+                LoftRing(y: 0.0, rx: 0.068, rzFront: 0.068, rzBack: 0.072, superellipse: 2.4),
               ],
               segments: 24,
             ),
@@ -1894,7 +2153,7 @@ class NaviMeshBuilder {
 
       // Machined titanium ankle stabilizer discs on both sides of the ankle
       for (final ankleSide in [-1.0, 1.0]) {
-        hip.add(
+        knee.add(
           Node(
             mesh: Mesh(
               SculptedGeometry.loft(
@@ -1907,20 +2166,20 @@ class NaviMeshBuilder {
               titaniumJointMat,
             ),
           )
-            ..position = vm.Vector3(ankleSide * 0.076, -0.695, 0.0)
+            ..position = vm.Vector3(ankleSide * 0.076, -0.330, 0.0)
             ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -ankleSide * math.pi / 2),
         );
       }
 
       // Sculpted ergonomic combat boot (contoured instep, tapered toe box, heel counter + tread sole)
-      hip.add(
+      knee.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.loft(
               const [
-                LoftRing(y: -0.778, rx: 0.084, rzFront: 0.175, rzBack: 0.105, zOffset: 0.035, superellipse: 3.4, hardEdge: true),
-                LoftRing(y: -0.742, rx: 0.080, rzFront: 0.162, rzBack: 0.098, zOffset: 0.030, superellipse: 3.1, frontRidge: 0.012),
-                LoftRing(y: -0.700, rx: 0.068, rzFront: 0.110, rzBack: 0.082, zOffset: 0.012, superellipse: 2.6),
+                LoftRing(y: -0.413, rx: 0.084, rzFront: 0.175, rzBack: 0.105, zOffset: 0.035, superellipse: 3.4, hardEdge: true),
+                LoftRing(y: -0.377, rx: 0.080, rzFront: 0.162, rzBack: 0.098, zOffset: 0.030, superellipse: 3.1, frontRidge: 0.012),
+                LoftRing(y: -0.335, rx: 0.068, rzFront: 0.110, rzBack: 0.082, zOffset: 0.012, superellipse: 2.6),
               ],
               segments: 22,
             ),
@@ -1928,14 +2187,14 @@ class NaviMeshBuilder {
           ),
         ),
       );
-      // Dark carbon treaded boot sole planted cleanly at y = -0.80 (world y = 0.0!)
-      hip.add(
+      // Dark carbon treaded boot sole planted cleanly at y = -0.435 (world y = 0.0!)
+      knee.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.loft(
               const [
-                LoftRing(y: -0.800, rx: 0.084, rzFront: 0.178, rzBack: 0.106, zOffset: 0.035, superellipse: 3.6),
-                LoftRing(y: -0.776, rx: 0.086, rzFront: 0.180, rzBack: 0.108, zOffset: 0.035, superellipse: 3.6),
+                LoftRing(y: -0.435, rx: 0.084, rzFront: 0.178, rzBack: 0.106, zOffset: 0.035, superellipse: 3.6),
+                LoftRing(y: -0.411, rx: 0.086, rzFront: 0.180, rzBack: 0.108, zOffset: 0.035, superellipse: 3.6),
               ],
               segments: 20,
             ),
@@ -1944,7 +2203,7 @@ class NaviMeshBuilder {
         ),
       );
       // Armored instep bridge plate over the top of the boot
-      hip.add(
+      knee.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.beveledPlate(
@@ -1958,17 +2217,17 @@ class NaviMeshBuilder {
             primaryMat,
           ),
         )
-          ..position = vm.Vector3(0, -0.728, 0.102)
+          ..position = vm.Vector3(0, -0.363, 0.102)
           ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), 0.28),
       );
 
-      return hip;
+      return (hip: hip, knee: knee);
     }
 
-    final leftLegPivot = buildLeg('left_leg', -1.0);
-    final rightLegPivot = buildLeg('right_leg', 1.0);
-    bodyPivot.add(leftLegPivot);
-    bodyPivot.add(rightLegPivot);
+    final leftLeg = buildLeg('left_leg', -1.0);
+    final rightLeg = buildLeg('right_leg', 1.0);
+    bodyPivot.add(leftLeg.hip);
+    bodyPivot.add(rightLeg.hip);
 
     // =========================================================================
     // 6. TRANSPARENT BARRIER DOME, CHARGE AURA & FOCUS RINGS
@@ -2025,11 +2284,16 @@ class NaviMeshBuilder {
     return NaviRig(
       root: root,
       bodyPivot: bodyPivot,
+      torsoPivot: torsoPivot,
       headNode: headNode,
       leftArmPivot: leftArmPivot,
+      leftElbowPivot: leftElbowPivot,
       rightArmPivot: rightArmPivot,
-      leftLegPivot: leftLegPivot,
-      rightLegPivot: rightLegPivot,
+      rightElbowPivot: rightElbowPivot,
+      leftLegPivot: leftLeg.hip,
+      leftKneePivot: leftLeg.knee,
+      rightLegPivot: rightLeg.hip,
+      rightKneePivot: rightLeg.knee,
       weaponNode: weaponNode,
       backModuleNode: backModuleNode,
       barrierNode: barrierNode,

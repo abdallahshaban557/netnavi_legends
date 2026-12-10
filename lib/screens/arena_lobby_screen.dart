@@ -6,8 +6,13 @@ import 'package:netnavi_legends/screens/battle_screen.dart';
 import 'package:netnavi_legends/state/app_state.dart';
 
 class ArenaLobbyScreen extends StatefulWidget {
-  const ArenaLobbyScreen({super.key, required this.appState});
+  const ArenaLobbyScreen({
+    super.key,
+    required this.appState,
+    this.onReturnToRoster,
+  });
   final AppState appState;
+  final VoidCallback? onReturnToRoster;
 
   @override
   State<ArenaLobbyScreen> createState() => _ArenaLobbyScreenState();
@@ -47,13 +52,12 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
         won: result.player1Won,
         rewardZenny: result.rewardZenny,
       );
+      widget.onReturnToRoster?.call();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final active = widget.appState.activeNavi;
-
     return Column(
       children: [
         // Arena Header Strip
@@ -62,40 +66,13 @@ class _ArenaLobbyScreenState extends State<ArenaLobbyScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           color: const Color(0xFF091428),
           child: Wrap(
-            spacing: 10,
+            spacing: 8,
             runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _sectionPill(0, Icons.emoji_events, 'NETBATTLE LEAGUE'),
-                  const SizedBox(width: 8),
-                  _sectionPill(1, Icons.people_alt, 'PVP / FRIEND NAVI'),
-                  const SizedBox(width: 8),
-                  _sectionPill(2, Icons.shopping_bag, 'CHIP TRADER'),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF102443),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: active.glowColor.withValues(alpha: 0.6)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.smart_toy, size: 15, color: active.glowColor),
-                    const SizedBox(width: 6),
-                    Text(
-                      'FIGHTER: ${active.name} (${active.stats.maxHp} HP)',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-                    ),
-                  ],
-                ),
-              ),
+              _sectionPill(0, Icons.emoji_events, 'NETBATTLE LEAGUE'),
+              _sectionPill(1, Icons.people_alt, 'PVP / FRIEND NAVI'),
+              _sectionPill(2, Icons.shopping_bag, 'CHIP TRADER'),
             ],
           ),
         ),
