@@ -285,14 +285,12 @@ class NaviStudioStage {
     required this.innerRing,
     required this.accentLight,
     required this.ringMaterial,
-    required this.orbitCubes,
   });
 
   final Node outerRing;
   final Node innerRing;
   final PointLight accentLight;
   final PhysicallyBasedMaterial ringMaterial;
-  final List<({Node node, double radius, double angle, double height})> orbitCubes;
 
   static NaviStudioStage attachTo(Scene scene, Color accentColor) {
     final sky = GradientSkySource(
@@ -435,26 +433,11 @@ class NaviStudioStage {
     )..position = vm.Vector3(0, 0.01, 0);
     scene.add(innerRing);
 
-    // Floating holographic data crystals orbiting the pedestal
-    final orbitCubes =
-        <({Node node, double radius, double angle, double height})>[];
-    final crystalGeo = IcosphereGeometry(radius: 0.068, subdivisions: 0);
-    for (var i = 0; i < 6; i++) {
-      final angle = (i / 6.0) * math.pi * 2.0;
-      final radius = 1.42 + (i.isEven ? 0.16 : 0.0);
-      final height = 0.45 + (i % 3) * 0.42;
-      final node = Node(mesh: Mesh(crystalGeo, ringMat))
-        ..position = vm.Vector3(math.cos(angle) * radius, height, math.sin(angle) * radius);
-      scene.add(node);
-      orbitCubes.add((node: node, radius: radius, angle: angle, height: height));
-    }
-
     return NaviStudioStage(
       outerRing: outerRing,
       innerRing: innerRing,
       accentLight: accentLight,
       ringMaterial: ringMat,
-      orbitCubes: orbitCubes,
     );
   }
 
@@ -467,12 +450,5 @@ class NaviStudioStage {
   void animate(double elapsedSeconds) {
     outerRing.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), elapsedSeconds * 0.5);
     innerRing.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -elapsedSeconds * 0.9);
-    for (var i = 0; i < orbitCubes.length; i++) {
-      final c = orbitCubes[i];
-      final a = c.angle + elapsedSeconds * 0.45;
-      final y = c.height + math.sin(elapsedSeconds * 2.0 + i) * 0.12;
-      c.node.position = vm.Vector3(math.cos(a) * c.radius, y, math.sin(a) * c.radius);
-      c.node.rotation = vm.Quaternion.euler(elapsedSeconds * 1.2, elapsedSeconds * 1.6, 0);
-    }
   }
 }

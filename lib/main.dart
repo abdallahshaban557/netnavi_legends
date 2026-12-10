@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:netnavi_legends/screens/arena_lobby_screen.dart';
 import 'package:netnavi_legends/screens/navi_lab_screen.dart';
+import 'package:netnavi_legends/screens/roster_home_screen.dart';
 import 'package:netnavi_legends/state/app_state.dart';
 
 void main() {
@@ -108,19 +109,28 @@ class PetHomeShell extends StatefulWidget {
   State<PetHomeShell> createState() => _PetHomeShellState();
 }
 
+enum _ShellView { roster, customize, battle }
+
 class _PetHomeShellState extends State<PetHomeShell> {
-  // 0 = Navi Lab (3D Creator), 1 = NetBattle Arena
-  int _navIndex = 0;
+  _ShellView _view = _ShellView.roster;
 
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
-    final safeIndex = _navIndex.clamp(0, 1);
+    final activeNavi = state.activeNavi;
 
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF071326),
         surfaceTintColor: Colors.transparent,
+        automaticallyImplyLeading: false,
+        leading: _view == _ShellView.roster
+            ? null
+            : IconButton(
+                tooltip: 'Back to Character Roster',
+                icon: const Icon(Icons.arrow_back, color: Color(0xFF00E5FF)),
+                onPressed: () => setState(() => _view = _ShellView.roster),
+              ),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1, color: Color(0x4400E5FF)),
@@ -137,10 +147,10 @@ class _PetHomeShellState extends State<PetHomeShell> {
               child: const Icon(Icons.hub, size: 18, color: Color(0xFF00E5FF)),
             ),
             const SizedBox(width: 10),
-            const Column(
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'NETNAVI LEGENDS 3D',
                   style: TextStyle(
                     fontWeight: FontWeight.w900,
@@ -150,8 +160,12 @@ class _PetHomeShellState extends State<PetHomeShell> {
                   ),
                 ),
                 Text(
-                  'PET TERMINAL • FLUTTER_SCENE GPU ENGINE',
-                  style: TextStyle(
+                  switch (_view) {
+                    _ShellView.roster => 'CHARACTER ROSTER',
+                    _ShellView.customize => 'CUSTOMIZE • ${activeNavi.name.toUpperCase()}',
+                    _ShellView.battle => 'NETBATTLE ARENA • ${activeNavi.name.toUpperCase()}',
+                  },
+                  style: const TextStyle(
                     fontSize: 9,
                     letterSpacing: 1.2,
                     color: Color(0xFF64D8FF),
@@ -162,30 +176,53 @@ class _PetHomeShellState extends State<PetHomeShell> {
             ),
           ],
         ),
-      ),
-      // Only mount the active tab so only ONE 3D flutter_scene SceneView owns GPU targets at a time!
-      body: switch (safeIndex) {
-        0 => NaviLabScreen(appState: state),
-        _ => ArenaLobbyScreen(appState: state),
-      },
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF071326),
-        indicatorColor: const Color(0x3300E5FF),
-        selectedIndex: safeIndex,
-        onDestinationSelected: (i) => setState(() => _navIndex = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.palette_outlined),
-            selectedIcon: Icon(Icons.palette, color: Color(0xFF00E5FF)),
-            label: 'Navi Lab 3D',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.flash_on_outlined),
-            selectedIcon: Icon(Icons.flash_on, color: Color(0xFFFF2E63)),
-            label: 'NetBattle Arena',
-          ),
+        actions: [
+          if (_view == _ShellView.customize)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: FilledButton.icon(
+                onPressed: () => setState(() => _view = _ShellView.battle),
+                icon: const Icon(Icons.flash_on, size: 15),
+                label: const Text(
+                  'Battle',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF2E63),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  minimumSize: Size.zero,
+                ),
+              ),
+            )
+          else if (_view == _ShellView.battle)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() => _view = _ShellView.customize),
+                icon: const Icon(Icons.tune, size: 15),
+                label: const Text(
+                  'Customize',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  minimumSize: Size.zero,
+                ),
+              ),
+            ),
         ],
       ),
+      // Only mount the active view so only ONE 3D flutter_scene SceneView owns GPU targets at a time!
+      body: switch (_view) {
+        _ShellView.roster => RosterHomeScreen(
+            appState: state,
+            onCustomize: () => setState(() => _view = _ShellView.customize),
+            onBattle: () => setState(() => _view = _ShellView.battle),
+          ),
+        _ShellView.customize => NaviLabScreen(appState: state),
+        _ShellView.battle => ArenaLobbyScreen(appState: state),
+      },
     );
   }
 }

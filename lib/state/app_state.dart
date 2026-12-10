@@ -10,6 +10,7 @@ class AppState extends ChangeNotifier {
   final SharedPreferencesAsync _prefs = SharedPreferencesAsync();
 
   static const _kNavisKey = 'nnl_navis_v1';
+  static const _kRosterSeededKey = 'nnl_roster_seeded_v1';
   static const _kActiveIdKey = 'nnl_active_navi_v1';
   static const _kZennyKey = 'nnl_zenny_v1';
   static const _kWinsKey = 'nnl_wins_v1';
@@ -19,7 +20,7 @@ class AppState extends ChangeNotifier {
   bool _loaded = false;
   bool get loaded => _loaded;
 
-  List<NetNaviProfile> _navis = [NetNaviProfile.defaultStarter()];
+  List<NetNaviProfile> _navis = NetNaviProfile.defaultRoster();
   String _activeNaviId = NetNaviProfile.defaultStarter().id;
   int _zenny = 350;
   int _wins = 0;
@@ -74,6 +75,21 @@ class AppState extends ChangeNotifier {
         if (parsed.isNotEmpty) {
           _navis = parsed;
         }
+      }
+
+      // One-time seed so existing profiles also start with 3 default characters
+      final seeded = await _prefs.getBool(_kRosterSeededKey) ?? false;
+      if (!seeded) {
+        if (_navis.length < 3) {
+          for (final starter in NetNaviProfile.defaultRoster()) {
+            if (_navis.length >= 3) break;
+            if (!_navis.any((n) => n.id == starter.id)) {
+              _navis.add(starter);
+            }
+          }
+          await _saveNavis();
+        }
+        await _prefs.setBool(_kRosterSeededKey, true);
       }
 
       final activeId = await _prefs.getString(_kActiveIdKey);
