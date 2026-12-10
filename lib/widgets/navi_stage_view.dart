@@ -18,7 +18,7 @@ class NaviStageView extends StatefulWidget {
     this.autoRotate = true,
     this.interactive = true,
     this.cameraDistance = 3.2,
-    this.cameraTargetY = 0.82,
+    this.cameraTargetY = 0.88,
     this.overlayBottom,
   });
 

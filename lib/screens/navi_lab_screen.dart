@@ -856,33 +856,6 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Personality Matrix
-        _sectionHeader(
-          'PET PERSONALITY MATRIX',
-          'Sets ${navi.name}\'s PET demeanor and battle profile style',
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final p in NaviPersonality.values)
-              ChoiceChip(
-                selected: navi.personality == p,
-                label: Text(p.label),
-                onSelected: (_) {
-                  widget.appState.updateActiveNavi(navi.copyWith(personality: p));
-                  _triggerPreview(NaviEmote.wave);
-                },
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          navi.personality.description,
-          style: const TextStyle(color: Colors.white60, fontSize: 12),
-        ),
-        const SizedBox(height: 20),
-
         // Signature EX Ability
         _sectionHeader(
           'SIGNATURE EX ABILITY (SOUL UNISON)',
@@ -942,9 +915,9 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
 
         const SizedBox(height: 16),
 
-        // NaviCust Stat Allocator
+        // Memory Stat Allocator
         _sectionHeader(
-          'NAVICUST MEMORY ALLOCATOR',
+          'MEMORY ALLOCATOR',
           'Remaining Memory Points: ${stats.remainingPoints} / ${NaviStats.maxPoints}',
         ),
         _statRow(

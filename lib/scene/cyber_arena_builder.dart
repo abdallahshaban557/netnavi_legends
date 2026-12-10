@@ -305,46 +305,83 @@ class NaviStudioStage {
     );
     scene.skybox = Skybox(sky);
 
-    // Restrained studio bloom for clean metallic PBR shading without harsh glare
+    // Studio ACES tone mapping + subtle ambient occlusion + restrained bloom for realistic PBR depth
     scene.environmentSettings = EnvironmentSettings(
       toneMapping: ToneMappingMode.aces,
-      exposure: 1.0,
+      exposure: 1.04,
       bloomEnabled: true,
       bloomThreshold: 1.45,
       bloomIntensity: 0.08,
       bloomScatter: 0.40,
       vignetteEnabled: true,
       vignetteIntensity: 0.20,
+      ambientOcclusionEnabled: true,
+      ambientOcclusionRadius: 0.25,
+      ambientOcclusionIntensity: 0.90,
+      ambientOcclusionPower: 1.4,
     );
 
+    // Crisp warm-neutral studio key light with real-time shadows for 3D depth
     scene.directionalLight = DirectionalLight(
-      direction: vm.Vector3(-0.35, -0.85, 0.55),
-      color: vm.Vector3(0.95, 0.98, 1.0),
-      intensity: 2.6,
-      castsShadow: false,
+      direction: vm.Vector3(-0.42, -0.78, 0.48),
+      color: vm.Vector3(1.0, 0.97, 0.93),
+      intensity: 2.85,
+      castsShadow: true,
     );
 
+    // High-contrast back rim light (carves sculpted silhouette & bevel highlights)
     final accentLight = PointLight(
       color: colorToLinearVec3(accentColor),
-      intensity: 3.5,
-      range: 8.5,
-      falloffExponent: 1.7,
+      intensity: 4.5,
+      range: 9.0,
+      falloffExponent: 1.65,
     );
     scene.add(
       Node(name: 'studio_rim_light')
-        ..position = vm.Vector3(1.8, 2.2, 1.8)
+        ..position = vm.Vector3(1.4, 2.35, 2.0)
         ..addComponent(PointLightComponent(accentLight)),
     );
+    // Cool left fill light for soft metallic gradients
     scene.add(
       Node(name: 'studio_fill_light')
-        ..position = vm.Vector3(-2.0, 1.4, -2.0)
+        ..position = vm.Vector3(-2.1, 1.5, -1.9)
         ..addComponent(
           PointLightComponent(
             PointLight(
-              color: vm.Vector3(0.55, 0.78, 1.0),
-              intensity: 3.2,
-              range: 8.5,
+              color: vm.Vector3(0.58, 0.80, 1.0),
+              intensity: 3.0,
+              range: 9.0,
               falloffExponent: 1.7,
+            ),
+          ),
+        ),
+    );
+    // Warm front-right specular catch-light to pop clearcoat armor & facial contours
+    scene.add(
+      Node(name: 'studio_catch_light')
+        ..position = vm.Vector3(2.0, 1.85, -1.6)
+        ..addComponent(
+          PointLightComponent(
+            PointLight(
+              color: vm.Vector3(1.0, 0.93, 0.86),
+              intensity: 2.2,
+              range: 8.5,
+              falloffExponent: 1.8,
+            ),
+          ),
+        ),
+    );
+    // Subtle lower pedestal bounce light
+    scene.add(
+      Node(name: 'studio_bounce_light')
+        ..position = vm.Vector3(0.0, 0.22, -1.05)
+        ..addComponent(
+          PointLightComponent(
+            PointLight(
+              color: vm.Vector3(0.52, 0.82, 1.0),
+              intensity: 1.25,
+              range: 5.5,
+              falloffExponent: 2.0,
             ),
           ),
         ),
