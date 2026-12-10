@@ -28,6 +28,15 @@ class NaviRig {
     required this.backModuleNode,
     required this.barrierNode,
     required this.chargeAuraNode,
+    required this.chargeGatherMotes,
+    required this.chargeFullShellNode,
+    required this.muzzleChargeNode,
+    required this.muzzleOrbNode,
+    required this.muzzleRingNode,
+    required this.chargeRingMat,
+    required this.chargeGatherMat,
+    required this.muzzleCoreMat,
+    required this.chargeFullShellMat,
     required this.focusRingA,
     required this.focusRingB,
     required this.baseRingNode,
@@ -52,6 +61,15 @@ class NaviRig {
   final Node backModuleNode;
   final Node barrierNode;
   final Node chargeAuraNode;
+  final List<Node> chargeGatherMotes;
+  final Node chargeFullShellNode;
+  final Node muzzleChargeNode;
+  final Node muzzleOrbNode;
+  final Node muzzleRingNode;
+  final PhysicallyBasedMaterial chargeRingMat;
+  final PhysicallyBasedMaterial chargeGatherMat;
+  final PhysicallyBasedMaterial muzzleCoreMat;
+  final PhysicallyBasedMaterial chargeFullShellMat;
   final Node focusRingA;
   final Node focusRingB;
   final Node baseRingNode;
@@ -90,6 +108,7 @@ class NaviRig {
   double _defeatProgress = 0.0;
   double _lastHitFlash = -1.0;
   double _lastGlowBoost = -1.0;
+  int _lastChargeVisualKey = -1;
 
   double _damp(double current, double target, double speed, double dt) {
     if (!_poseInit) return target;
@@ -141,6 +160,8 @@ class NaviRig {
       rightElbowPivot.rotation = vm.Quaternion.euler(0, -0.35 * ease, 0);
       barrierNode.visible = false;
       chargeAuraNode.visible = false;
+      chargeFullShellNode.visible = false;
+      muzzleChargeNode.visible = false;
       return;
     }
     _defeatProgress = 0.0;
@@ -449,32 +470,131 @@ class NaviRig {
       barrierNode.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), time * 2.0);
     }
 
-    // Charge aura
-    chargeAuraNode.visible = chargeRatio > 0.08;
-    if (chargeAuraNode.visible) {
-      final auraScale = 0.55 + chargeRatio * 0.72 + math.sin(time * 22.0) * 0.07;
-      chargeAuraNode.scale = vm.Vector3.all(auraScale);
-      chargeAuraNode.rotation = vm.Quaternion.euler(time * 3.5, time * 5.0, 0);
+    // 2-Stage Buster Charge VFX:
+    // Stage 1 (0% -> 99%): Radial cyan energy streaks sucking STRAIGHT INTO the Buster muzzle (absorbing!)
+    // Stage 2 (100% FULL): Clean, tight white-gold plasma core at muzzle + compact golden base ring & armor glow!
+    final isCharging = chargeRatio > 0.04;
+    final isFullCharge = chargeRatio >= 0.99;
+    chargeAuraNode.visible = false;
+    muzzleChargeNode.visible = isCharging;
+    chargeFullShellNode.visible = false;
+    muzzleRingNode.visible = false;
+
+    if (isCharging) {
+      if (isFullCharge) {
+        final fullPulse = 0.5 + 0.5 * math.sin(time * 16.0);
+        // Hide inward absorption streaks once 100% full
+        for (final streak in chargeGatherMotes) {
+          streak.visible = false;
+        }
+
+        // Crisp blazing white-gold plasma core right at the buster tip (no ring halos!)
+        final orbScale = 0.96 + fullPulse * 0.16;
+        muzzleOrbNode.scale = vm.Vector3.all(orbScale);
+
+        final fullKey = 1000 + (fullPulse * 8).round();
+        if (fullKey != _lastChargeVisualKey) {
+          _lastChargeVisualKey = fullKey;
+          const hotWhite = Color(0xFFFFF59D);
+          muzzleCoreMat
+            ..baseColorFactor = colorToLinearVec4(hotWhite, alphaOverride: 0.98)
+            ..emissiveFactor = colorToHdrVec4(hotWhite, intensity: 2.4 + fullPulse * 0.7);
+        }
+      } else {
+        // Stage 1: Radial light-streaks pulled straight INWARD into the Buster barrel (true absorption!)
+        final gatherPulse = 0.5 + 0.5 * math.sin(time * (10.0 + chargeRatio * 10.0));
+        muzzleRingNode.visible = false;
+
+        final count = chargeGatherMotes.length;
+        final speed = 1.65 + chargeRatio * 1.15;
+        const goldenAngle = 2.399963229728653;
+        for (var i = 0; i < count; i++) {
+          final streak = chargeGatherMotes[i];
+          streak.visible = true;
+          final phase = (time * speed + i / count) % 1.0; // 0 (outer) -> 1 (sucked into muzzle!)
+          // Accelerating straight-line suction (no circular orbiting!)
+          final inward = 1.0 - phase * phase;
+          final dist = 0.05 + inward * 0.82;
+
+          // Fixed evenly-spaced 3D radial direction per streak (Fibonacci sphere)
+          final dy = 1.0 - 2.0 * ((i + 0.5) / count);
+          final ringR = math.sqrt((1.0 - dy * dy).clamp(0.0, 1.0));
+          final phi = i * goldenAngle;
+          final dx = math.cos(phi) * ringR;
+          final dz = math.sin(phi) * ringR;
+
+          streak.position = vm.Vector3(dx * dist, dy * dist, dz * dist);
+
+          // Align capsule's +Y axis directly along radial vector toward muzzle
+          final axisLen = math.sqrt(dx * dx + dz * dz);
+          if (axisLen > 1e-4) {
+            final angle = math.atan2(axisLen, dy);
+            streak.rotation = vm.Quaternion.axisAngle(
+              vm.Vector3(dz / axisLen, 0.0, -dx / axisLen),
+              angle,
+            );
+          } else {
+            streak.rotation = dy >= 0
+                ? vm.Quaternion.identity()
+                : vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi);
+          }
+
+          // Fade/grow in smoothly, stretch longer as it accelerates inward, vanish as it enters the muzzle
+          final envelope = math.sin(phase * math.pi);
+          final thickness = (0.45 + chargeRatio * 0.55) * envelope;
+          final stretch = (0.55 + phase * 1.15) * envelope;
+          streak.scale = vm.Vector3(
+            thickness.clamp(0.05, 1.2),
+            stretch.clamp(0.05, 1.8),
+            thickness.clamp(0.05, 1.2),
+          );
+        }
+
+        // Growing cyan energy orb right inside the buster tip as it absorbs energy
+        final orbScale = 0.18 + chargeRatio * 0.62 + gatherPulse * 0.05;
+        muzzleOrbNode.scale = vm.Vector3.all(orbScale);
+
+        final gatherKey = (chargeRatio * 16).round();
+        if (gatherKey != _lastChargeVisualKey) {
+          _lastChargeVisualKey = gatherKey;
+          const cyan = Color(0xFF00E5FF);
+          const iceCyan = Color(0xFFB2FEFF);
+          chargeGatherMat
+            ..baseColorFactor = colorToLinearVec4(iceCyan, alphaOverride: 0.72 + chargeRatio * 0.22)
+            ..emissiveFactor = colorToHdrVec4(cyan, intensity: 1.0 + chargeRatio * 1.0);
+          muzzleCoreMat
+            ..baseColorFactor = colorToLinearVec4(iceCyan, alphaOverride: 0.80 + chargeRatio * 0.18)
+            ..emissiveFactor = colorToHdrVec4(cyan, intensity: 0.85 + chargeRatio * 1.15);
+        }
+      }
+    } else {
+      _lastChargeVisualKey = -1;
     }
 
-    // Focus Sync orbiting data rings
-    final showFocus = emote == NaviEmote.focusSync;
-    focusRingA.visible = showFocus;
-    focusRingB.visible = showFocus;
-    if (showFocus) {
-      focusRingA.rotation = vm.Quaternion.euler(time * 1.4, 0.45, time * 0.7);
-      focusRingB.rotation = vm.Quaternion.euler(-time * 1.8, -0.55, -time * 0.9);
-    }
+    // Keep halo rings disabled across all moves & poses
+    focusRingA.visible = false;
+    focusRingB.visible = false;
 
-    // Only update PBR emissive uniforms when values actually change
-    final flashQuant = hitFlash > 0.05 ? (hitFlash * 20).roundToDouble() / 20.0 : 0.0;
-    if (flashQuant != _lastHitFlash) {
-      _lastHitFlash = flashQuant;
-      final flashVec = flashQuant > 0.0
-          ? vm.Vector4(1.4 * flashQuant, 0.35 * flashQuant, 0.35 * flashQuant, 1.0)
-          : vm.Vector4(0, 0, 0, 1);
+    // Armor emissive: red hit flash takes priority; at 100% full charge, pulse warm gold-white armor sheen!
+    final double armorKey;
+    final vm.Vector4 armorEmissive;
+    if (hitFlash > 0.05) {
+      final q = (hitFlash * 20).roundToDouble() / 20.0;
+      armorKey = q;
+      armorEmissive = vm.Vector4(1.4 * q, 0.35 * q, 0.35 * q, 1.0);
+    } else if (isFullCharge) {
+      final sheen = 0.24 + 0.16 * (0.5 + 0.5 * math.sin(time * 16.0));
+      final q = (sheen * 20).roundToDouble() / 20.0;
+      armorKey = 10.0 + q;
+      armorEmissive = vm.Vector4(1.15 * q, 0.92 * q, 0.35 * q, 1.0);
+    } else {
+      armorKey = 0.0;
+      armorEmissive = vm.Vector4(0, 0, 0, 1);
+    }
+    if (armorKey != _lastHitFlash) {
+      _lastHitFlash = armorKey;
       for (final m in armorMaterials) {
-        m.emissiveFactor = flashVec;
+        m.emissiveFactor = armorEmissive;
       }
     }
 
@@ -2514,24 +2634,71 @@ class NaviMeshBuilder {
       ..visible = false;
     root.add(barrierNode);
 
-    final auraMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.40)
-      ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.90)
+    final chargeRingMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF00E5FF), alphaOverride: 0.45)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 0.95)
       ..alphaMode = AlphaMode.blend
       ..metallicFactor = 0.0
-      ..roughnessFactor = 0.15;
+      ..roughnessFactor = 0.14;
 
-    final chargeAuraNode = Node(name: 'charge_aura')
-      ..position = vm.Vector3(0, 0.90, 0)
-      ..visible = false;
-    chargeAuraNode.add(
-      Node(mesh: Mesh(TorusGeometry(radius: 0.58, tubeRadius: 0.025, radialSegments: 28, tubularSegments: 10), auraMat)),
-    );
-    chargeAuraNode.add(
-      Node(mesh: Mesh(TorusGeometry(radius: 0.44, tubeRadius: 0.022, radialSegments: 24, tubularSegments: 8), auraMat))
-        ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2),
-    );
+    final chargeGatherMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF80F8FF), alphaOverride: 0.85)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 1.35)
+      ..alphaMode = AlphaMode.blend
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.12;
+
+    final muzzleCoreMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF80F8FF), alphaOverride: 0.90)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 1.4)
+      ..alphaMode = AlphaMode.blend
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.10;
+
+    final chargeFullShellMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFFFFD600), alphaOverride: 0.22)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFD600), intensity: 1.35)
+      ..alphaMode = AlphaMode.blend
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.12;
+
+    final chargeAuraNode = Node(name: 'charge_aura')..visible = false;
     root.add(chargeAuraNode);
+
+    // Compact golden underfoot ready-ring shown ONLY at 100% full charge (crisp & tight!)
+    final chargeFullShellNode = Node(
+      name: 'charge_full_shell',
+      mesh: Mesh(
+        TorusGeometry(radius: 0.44, tubeRadius: 0.022, radialSegments: 28, tubularSegments: 8),
+        chargeFullShellMat,
+      ),
+    )
+      ..position = vm.Vector3(0, 0.05, 0)
+      ..visible = false;
+    root.add(chargeFullShellNode);
+
+    // Buster muzzle charge anchor: radial energy streaks pull straight into the barrel tip!
+    final muzzleChargeNode = Node(name: 'muzzle_charge')
+      ..position = vm.Vector3(0, -0.39, 0)
+      ..visible = false;
+    final muzzleOrbNode = Node(
+      mesh: Mesh(SphereGeometry(radius: 0.11, segments: 18, rings: 12), muzzleCoreMat),
+    );
+    muzzleChargeNode.add(muzzleOrbNode);
+    final muzzleRingNode = Node(
+      mesh: Mesh(TorusGeometry(radius: 0.145, tubeRadius: 0.013, radialSegments: 22, tubularSegments: 8), chargeRingMat),
+    )..visible = false;
+    muzzleChargeNode.add(muzzleRingNode);
+
+    // 12 sleek elongated energy streaks sucked straight inward into the buster muzzle
+    final streakGeo = CapsuleGeometry(radius: 0.012, height: 0.18, radialSegments: 8);
+    final chargeGatherMotes = <Node>[];
+    for (var i = 0; i < 12; i++) {
+      final streak = Node(mesh: Mesh(streakGeo, chargeGatherMat))..visible = false;
+      muzzleChargeNode.add(streak);
+      chargeGatherMotes.add(streak);
+    }
+    weaponNode.add(muzzleChargeNode);
 
     final focusRingA = Node(
       name: 'focus_ring_a',
@@ -2541,7 +2708,7 @@ class NaviMeshBuilder {
       ..visible = false;
     final focusRingB = Node(
       name: 'focus_ring_b',
-      mesh: Mesh(TorusGeometry(radius: 0.72, tubeRadius: 0.015, radialSegments: 28, tubularSegments: 10), auraMat),
+      mesh: Mesh(TorusGeometry(radius: 0.72, tubeRadius: 0.015, radialSegments: 28, tubularSegments: 10), chargeRingMat),
     )
       ..position = vm.Vector3(0, 0.96, 0)
       ..visible = false;
@@ -2565,6 +2732,15 @@ class NaviMeshBuilder {
       backModuleNode: backModuleNode,
       barrierNode: barrierNode,
       chargeAuraNode: chargeAuraNode,
+      chargeGatherMotes: chargeGatherMotes,
+      chargeFullShellNode: chargeFullShellNode,
+      muzzleChargeNode: muzzleChargeNode,
+      muzzleOrbNode: muzzleOrbNode,
+      muzzleRingNode: muzzleRingNode,
+      chargeRingMat: chargeRingMat,
+      chargeGatherMat: chargeGatherMat,
+      muzzleCoreMat: muzzleCoreMat,
+      chargeFullShellMat: chargeFullShellMat,
       focusRingA: focusRingA,
       focusRingB: focusRingB,
       baseRingNode: baseRingNode,

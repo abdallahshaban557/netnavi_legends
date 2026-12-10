@@ -258,7 +258,6 @@ class NetBattleEngine {
   late final Geometry _chargedShotGeo = SphereGeometry(radius: 0.28, segments: 16, rings: 12);
   late final Geometry _explosionCoreGeo = SphereGeometry(radius: 0.42, segments: 14, rings: 10);
   late final Geometry _columnFlashGeo = CylinderGeometry(bottomRadius: 0.42, topRadius: 0.20, height: 2.3, radialSegments: 14);
-  late final Geometry _ringBurstGeo = TorusGeometry(radius: 0.55, tubeRadius: 0.055, radialSegments: 22, tubularSegments: 10);
 
   double elapsed = 0.0;
   double customGauge = 0.55; // Fills to 1.0 in ~6.5s
@@ -396,7 +395,7 @@ class NetBattleEngine {
       }
       f.charging = true;
     } else {
-      if (f.charging && f.chargeRatio >= 0.88) {
+      if (f.charging && f.chargeRatio >= 0.95) {
         fireBuster(f, charged: true);
       }
       f.charging = false;
@@ -526,7 +525,6 @@ class NetBattleEngine {
         f.barrierHp = math.max(f.barrierHp, 100);
         f.barrierTimer = 3.0;
         _addPopup('+120 HP', const Color(0xFF00E676), f.isPlayer1);
-        _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.6), const Color(0xFF00E5FF));
         final c = (f.col + dir).clamp(0, CyberArenaStage.cols - 1);
         _delayedStrikes.add(
           _DelayedTileStrike(
@@ -604,13 +602,6 @@ class NetBattleEngine {
         );
         final startX = f.visualX + dir * 0.72;
         final startZ = f.visualZ;
-        // Muzzle shock ring burst right at the cannon barrel tip
-        _spawnRingBurst(
-          vm.Vector3(startX, 1.02, startZ),
-          chip.accentColor,
-          expandRate: 2.2,
-          life: 0.22,
-        );
         final node = BattleVfxBuilder.buildCannonShell(
           chip.accentColor,
           heavy: isHeavy,
@@ -793,16 +784,13 @@ class NetBattleEngine {
       case ChipKind.recover:
         f.hp = (f.hp + chip.damage).clamp(0, f.maxHp);
         _addPopup('+${chip.damage} HP', const Color(0xFF00E676), f.isPlayer1);
-        _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.6), const Color(0xFF00E676));
       case ChipKind.barrier:
         f.barrierHp = math.max(f.barrierHp, chip.damage);
         f.barrierTimer = 3.0;
         _addPopup('BARRIER ${chip.damage}', const Color(0xFF00E5FF), f.isPlayer1);
-        _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.8), const Color(0xFF00E5FF));
       case ChipKind.reflector:
         f.reflectorTimer = 1.4;
         _addPopup('REFLECTOR!', const Color(0xFFE040FB), f.isPlayer1);
-        _spawnRingBurst(CyberArenaStage.gridToWorld(f.row, f.col, y: 0.8), const Color(0xFFE040FB));
       case ChipKind.airHoc:
         final startX = f.visualX + dir * 0.65;
         final startZ = f.visualZ;
@@ -965,10 +953,6 @@ class NetBattleEngine {
     if (defender.reflectorTimer > 0) {
       defender.reflectorTimer = 0;
       _addPopup('REFLECTED!', const Color(0xFFE040FB), defender.isPlayer1);
-      _spawnRingBurst(
-        CyberArenaStage.gridToWorld(defender.row, defender.col, y: 0.9),
-        const Color(0xFFE040FB),
-      );
       _dealDamage(defender, attacker, 110);
       return;
     }
@@ -1012,10 +996,6 @@ class NetBattleEngine {
       _showBanner(
         player1Won! ? 'ENEMY DELETED! VICTORY!' : 'NAVI DELETED! DEFEAT!',
         duration: 99.0,
-      );
-      _spawnRingBurst(
-        CyberArenaStage.gridToWorld(defender.row, defender.col, y: 0.8),
-        const Color(0xFFFF5252),
       );
     }
   }
@@ -1127,7 +1107,6 @@ class NetBattleEngine {
         spinRate: 0.0,
       ),
     );
-    _spawnRingBurst(pos, color, expandRate: 3.4, life: 0.38);
   }
 
   void _spawnAreaGrabSpear(int row, int col, Color color) {
@@ -1166,32 +1145,6 @@ class NetBattleEngine {
         riseSpeed: 1.1,
         expandRate: 0.6,
         spinRate: 4.0,
-      ),
-    );
-  }
-
-  void _spawnRingBurst(
-    vm.Vector3 pos,
-    Color color, {
-    double expandRate = 3.2,
-    double life = 0.42,
-  }) {
-    final mat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.75)
-      ..emissiveFactor = colorToHdrVec4(color, intensity: 1.2)
-      ..alphaMode = AlphaMode.blend;
-    final node = Node(
-      mesh: Mesh(_ringBurstGeo, mat),
-    )..position = pos;
-    scene.add(node);
-    _vfxList.add(
-      _TransientVfx(
-        node: node,
-        life: life,
-        maxLife: life,
-        riseSpeed: 0.9,
-        expandRate: expandRate,
-        spinRate: 3.5,
       ),
     );
   }

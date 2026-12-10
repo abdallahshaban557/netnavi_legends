@@ -708,28 +708,67 @@ class _BattleScreenState extends State<BattleScreen> {
               onTapDown: (_) => engine.setCharging(engine.p1, true),
               onTapUp: (_) => engine.setCharging(engine.p1, false),
               onTapCancel: () => engine.setCharging(engine.p1, false),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                decoration: BoxDecoration(
-                  color: engine.p1.charging
-                      ? const Color(0xFF006064)
-                      : const Color(0xCC0D2345),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFF00E5FF), width: 1.5),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.my_location, color: Color(0xFF00E5FF), size: 20),
-                    const SizedBox(height: 2),
-                    Text(
-                      engine.p1.charging
-                          ? 'CHG ${(engine.p1.chargeRatio * 100).round()}%'
-                          : 'BUSTER',
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+              child: Builder(
+                builder: (context) {
+                  final chg = engine.p1.chargeRatio;
+                  final isCharging = engine.p1.charging;
+                  final isFull = isCharging && chg >= 0.99;
+                  final accent = isFull ? const Color(0xFFFFD600) : const Color(0xFF00E5FF);
+                  return Container(
+                    width: 86,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isFull
+                          ? const Color(0xFF4A3800)
+                          : isCharging
+                              ? const Color(0xFF004C59)
+                              : const Color(0xCC0D2345),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: accent, width: isFull ? 2.2 : 1.5),
+                      boxShadow: isCharging
+                          ? [
+                              BoxShadow(
+                                color: accent.withValues(alpha: isFull ? 0.65 : 0.35),
+                                blurRadius: isFull ? 16 : 8,
+                              ),
+                            ]
+                          : null,
                     ),
-                  ],
-                ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isFull ? Icons.bolt : Icons.my_location,
+                          color: accent,
+                          size: 20,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isFull
+                              ? 'MAX 100%'
+                              : isCharging
+                                  ? 'CHG ${(chg * 100).round()}%'
+                                  : 'BUSTER',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            color: isFull ? const Color(0xFFFFF59D) : Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(
+                            value: isCharging ? chg : 0.0,
+                            minHeight: 4,
+                            backgroundColor: Colors.white12,
+                            valueColor: AlwaysStoppedAnimation<Color>(accent),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
             InkWell(

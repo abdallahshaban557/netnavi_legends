@@ -728,17 +728,6 @@ class BattleVfxBuilder {
         ),
       ),
     );
-    // Concentric accelerator rings spaced down the beam
-    for (var i = -2; i <= 2; i++) {
-      beamAxis.add(
-        Node(
-          mesh: Mesh(
-            TorusGeometry(radius: 0.38, tubeRadius: 0.028, radialSegments: 20, tubularSegments: 8),
-            _emissive(color, intensity: 1.5, alpha: 0.85),
-          ),
-        )..position = vm.Vector3(0, i * (length * 0.17), 0),
-      );
-    }
     return root;
   }
 
@@ -759,14 +748,6 @@ class BattleVfxBuilder {
       )
         ..position = vm.Vector3(0, 1.55, 0)
         ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi),
-    );
-    root.add(
-      Node(
-        mesh: Mesh(
-          TorusGeometry(radius: 0.52, tubeRadius: 0.035, radialSegments: 20, tubularSegments: 8),
-          _emissive(color, intensity: 1.35, alpha: 0.82),
-        ),
-      )..position = vm.Vector3(0, 0.08, 0),
     );
     return root;
   }
