@@ -221,10 +221,13 @@ class NetBattleEngine {
     _refillDrawPile(p1);
     _refillDrawPile(p2);
 
-    // Give both Navis 3 starter chips immediately so combat feels explosive right away!
+    // Give P1 3 starter chips; CPU starts with a smaller hand (1-2) so it doesn't spam chips
+    final p2StartChips = isLocalPvp ? 3 : (aiDifficulty >= 4 ? 2 : 1);
     for (var i = 0; i < 3; i++) {
       if (p1.drawPile.isNotEmpty) p1.chipQueue.add(p1.drawPile.removeLast());
-      if (p2.drawPile.isNotEmpty) p2.chipQueue.add(p2.drawPile.removeLast());
+      if (i < p2StartChips && p2.drawPile.isNotEmpty) {
+        p2.chipQueue.add(p2.drawPile.removeLast());
+      }
     }
 
     p1.rig.root.position = CyberArenaStage.gridToWorld(p1.row, p1.col);
@@ -269,10 +272,12 @@ class NetBattleEngine {
   // Chip Select hand (5 random chips from P1's folder)
   List<BattleChip> customHand = [];
 
-  // AI timers
-  double _aiMoveTimer = 0.6;
-  double _aiFireTimer = 0.9;
-  double _aiChipTimer = 2.8;
+  // AI timers (kept fair & readable; no infinite mid-fight chip refills!)
+  double _aiMoveTimer = 0.85;
+  double _aiFireTimer = 1.2;
+  double _aiChipTimer = 4.0;
+  double _aiChipReloadTimer = 12.0;
+  double _aiDodgeCooldown = 0.0;
   int _popupSeq = 0;
 
   void _refillDrawPile(FighterState f) {
@@ -307,14 +312,15 @@ class NetBattleEngine {
         ..clear()
         ..addAll(selected);
     }
-    // In 2P PvP, also top up P2's chip queue on each Custom cycle so it stays fair!
-    if (isLocalPvp) {
-      p2.chipQueue.clear();
-      for (var i = 0; i < 3; i++) {
-        if (p2.drawPile.isEmpty) _refillDrawPile(p2);
-        p2.chipQueue.add(p2.drawPile.removeLast());
-      }
+    // Top up P2's chip queue only on Custom Select cycles (3 in 2P PvP; 1-2 for CPU)
+    p2.chipQueue.clear();
+    final p2RefillCount = isLocalPvp ? 3 : (aiDifficulty >= 4 ? 2 : 1);
+    for (var i = 0; i < p2RefillCount; i++) {
+      if (p2.drawPile.isEmpty) _refillDrawPile(p2);
+      p2.chipQueue.add(p2.drawPile.removeLast());
     }
+    _aiChipReloadTimer = (13.0 - aiDifficulty * 0.7).clamp(9.0, 13.0);
+    _aiChipTimer = math.max(_aiChipTimer, 2.2);
     customGauge = 0.0;
     paused = false;
     _showBanner('CHIPS LOADED! EXECUTE!');
@@ -1331,53 +1337,68 @@ class NetBattleEngine {
   void _updateAi(double dt) {
     if (p2.isDefeated || p2.stunTimer > 0) return;
 
-    final speedFactor = 0.72 + aiDifficulty * 0.14;
+    final speedFactor = 0.58 + aiDifficulty * 0.10;
     _aiMoveTimer -= dt * speedFactor;
     _aiFireTimer -= dt * speedFactor;
-    _aiChipTimer -= dt * speedFactor;
+    // Chip timer ticks in real seconds (not accelerated by speedFactor) so CPU can't machine-gun chips
+    _aiChipTimer -= dt;
+    _aiDodgeCooldown = (_aiDodgeCooldown - dt).clamp(0.0, 5.0);
 
-    // Smart dodge: if a projectile is incoming on AI's row, evade!
+    // If CPU is out of chips, wait for the next Custom Select cycle (with a slow backup timer if player holds gauge)
+    if (p2.chipQueue.isEmpty) {
+      _aiChipReloadTimer -= dt;
+      if (_aiChipReloadTimer <= 0) {
+        final count = aiDifficulty >= 4 ? 2 : 1;
+        for (var i = 0; i < count; i++) {
+          if (p2.drawPile.isEmpty) _refillDrawPile(p2);
+          p2.chipQueue.add(p2.drawPile.removeLast());
+        }
+        _aiChipReloadTimer = (13.0 - aiDifficulty * 0.7).clamp(9.0, 13.0);
+        _aiChipTimer = math.max(_aiChipTimer, 2.4);
+      }
+    }
+
+    // Human-like dodge chance with cooldown instead of 100% frame-perfect dodging
     final dangerRow = _projectiles.any(
-      (p) => p.fromPlayer1 && p.row == p2.row && (p.x - p2.visualX).abs() < 3.4,
+      (p) => p.fromPlayer1 && p.row == p2.row && (p.x - p2.visualX).abs() < 2.9,
     );
-    if (dangerRow && p2.moveCooldown <= 0) {
-      final tryDir = _rng.nextBool() ? 1 : -1;
-      moveFighter(p2, tryDir, 0);
-      if (p2.moveCooldown <= 0) moveFighter(p2, -tryDir, 0);
-      _aiMoveTimer = 0.45;
+    if (dangerRow && p2.moveCooldown <= 0 && _aiDodgeCooldown <= 0) {
+      final dodgeChance = (0.14 + aiDifficulty * 0.08).clamp(0.16, 0.52);
+      _aiDodgeCooldown = (1.8 - aiDifficulty * 0.15).clamp(1.0, 1.8);
+      if (_rng.nextDouble() < dodgeChance) {
+        final tryDir = _rng.nextBool() ? 1 : -1;
+        moveFighter(p2, tryDir, 0);
+        if (p2.moveCooldown <= 0) moveFighter(p2, -tryDir, 0);
+        _aiMoveTimer = 0.72;
+      }
     } else if (_aiMoveTimer <= 0) {
-      // Align with P1's row or shift columns tactically
-      if (p2.row != p1.row && _rng.nextDouble() < 0.72) {
+      // Align with P1's row or shift columns at a fair cadence
+      if (p2.row != p1.row && _rng.nextDouble() < 0.58) {
         moveFighter(p2, p1.row > p2.row ? 1 : -1, 0);
       } else {
         final dCol = _rng.nextInt(3) - 1;
         final dRow = dCol == 0 ? (_rng.nextBool() ? 1 : -1) : 0;
         moveFighter(p2, dRow, dCol);
       }
-      _aiMoveTimer = 0.55 + _rng.nextDouble() * 0.55;
+      _aiMoveTimer = 0.78 + _rng.nextDouble() * 0.65;
     }
 
     if (_aiFireTimer <= 0) {
       if (p2.row == p1.row) {
-        final charged = _rng.nextDouble() < (0.22 + aiDifficulty * 0.08);
+        final charged = _rng.nextDouble() < (0.08 + aiDifficulty * 0.04);
         fireBuster(p2, charged: charged);
       }
-      _aiFireTimer = 0.55 + _rng.nextDouble() * 0.55;
+      _aiFireTimer = 0.85 + _rng.nextDouble() * 0.65;
     }
 
     if (_aiChipTimer <= 0) {
       if (p2.exGauge >= 1.0) {
         useExAbility(p2);
-      } else {
-        if (p2.chipQueue.isEmpty) {
-          for (var i = 0; i < 3; i++) {
-            if (p2.drawPile.isEmpty) _refillDrawPile(p2);
-            p2.chipQueue.add(p2.drawPile.removeLast());
-          }
-        }
+        _aiChipTimer = (5.2 - aiDifficulty * 0.30).clamp(3.6, 5.2);
+      } else if (p2.chipQueue.isNotEmpty) {
         useNextChip(p2);
+        _aiChipTimer = (4.8 - aiDifficulty * 0.35).clamp(3.0, 4.8);
       }
-      _aiChipTimer = (3.4 - aiDifficulty * 0.35).clamp(1.5, 3.6);
     }
   }
 
