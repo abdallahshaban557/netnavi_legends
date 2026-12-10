@@ -1051,45 +1051,163 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
       widget.appState.updateActiveNavi(navi.copyWith(chipFolder: folder));
     }
 
-    void removeChipAt(int index) {
+    void removeOneChip(String id) {
       if (folder.length <= 4) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Keep at least 4 Battle Chips in your folder.')),
         );
         return;
       }
-      folder.removeAt(index);
-      widget.appState.updateActiveNavi(navi.copyWith(chipFolder: folder));
+      final idx = folder.lastIndexOf(id);
+      if (idx >= 0) {
+        folder.removeAt(idx);
+        widget.appState.updateActiveNavi(navi.copyWith(chipFolder: folder));
+      }
     }
+
+    // Group equipped chips by ID and sort by combo code so matching codes sit together!
+    final Map<String, int> countsById = {};
+    final Map<String, int> countsByCode = {};
+    for (final id in folder) {
+      countsById[id] = (countsById[id] ?? 0) + 1;
+      final code = BattleChipCatalog.byId(id).code;
+      countsByCode[code] = (countsByCode[code] ?? 0) + 1;
+    }
+
+    final groupedEntries = countsById.entries
+        .map((e) => (chip: BattleChipCatalog.byId(e.key), count: e.value))
+        .toList()
+      ..sort((a, b) {
+        // Put wildcard '*' last, otherwise sort alphabetically by code then name
+        if (a.chip.code == '*' && b.chip.code != '*') return 1;
+        if (b.chip.code == '*' && a.chip.code != '*') return -1;
+        final c = a.chip.code.compareTo(b.chip.code);
+        return c != 0 ? c : a.chip.name.compareTo(b.chip.name);
+      });
+
+    final sortedCodes = countsByCode.entries.toList()
+      ..sort((a, b) {
+        if (a.key == '*') return 1;
+        if (b.key == '*') return -1;
+        return a.key.compareTo(b.key);
+      });
+
+    Color codeColor(String code) => switch (code) {
+          '*' => GameColors.emerald,
+          'A' => GameColors.cyan,
+          'B' => const Color(0xFF40C4FF),
+          'C' => GameColors.gold,
+          'S' => const Color(0xFFE040FB),
+          _ => GameColors.crimson,
+        };
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        _sectionHeader(
-          'ACTIVE BATTLE FOLDER (${folder.length} / 12)',
-          'Tap any equipped chip to remove. Pair matching letter codes or * wildcards!',
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (var i = 0; i < folder.length; i++)
-              Builder(
-                builder: (_) {
-                  final chip = BattleChipCatalog.byId(folder[i]);
-                  return InputChip(
-                    avatar: Icon(chip.icon, size: 15, color: chip.accentColor),
-                    label: Text(
-                      '${chip.name} [${chip.code}]',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+        GameHudFrame(
+          accentColor: GameColors.cyan,
+          borderAlpha: 0.42,
+          cutTL: 14,
+          cutBR: 14,
+          padding: const EdgeInsets.all(14),
+          backgroundColor: const Color(0xFF091529),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _sectionHeader(
+                      'ACTIVE BATTLE DECK (${folder.length} / 12)',
+                      'Grouped by combo letter code — pair matching codes or * wildcards',
+                      icon: Icons.layers,
                     ),
-                    onDeleted: () => removeChipAt(i),
-                    backgroundColor: const Color(0xFF102240),
-                    side: BorderSide(color: chip.rarity.color.withValues(alpha: 0.65)),
+                  ),
+                  if (folder.length < 12)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0x2200FF9C),
+                        border: Border.all(color: const Color(0x6600FF9C)),
+                      ),
+                      child: Text(
+                        '${12 - folder.length} OPEN',
+                        style: GameText.mono(10, color: GameColors.emerald),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              // 12-slot deck capacity gauge
+              GameSegmentedGauge(
+                filled: folder.length,
+                total: 12,
+                color: folder.length == 12 ? GameColors.emerald : GameColors.cyan,
+                height: 6,
+              ),
+              const SizedBox(height: 10),
+              // Code Synergy Summary Bar
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('CODE SYNERGY:', style: GameText.mono(9.5, color: Colors.white54)),
+                  for (final entry in sortedCodes)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: codeColor(entry.key).withValues(alpha: 0.16),
+                        border: Border.all(
+                          color: codeColor(entry.key).withValues(alpha: 0.65),
+                        ),
+                      ),
+                      child: Text(
+                        '[${entry.key}] ×${entry.value}',
+                        style: GameText.mono(10, color: codeColor(entry.key)),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // Visual Grouped Battle Card Grid
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final cols = constraints.maxWidth >= 520
+                      ? 3
+                      : (constraints.maxWidth >= 320 ? 2 : 1);
+                  const spacing = 8.0;
+                  final cardWidth =
+                      (constraints.maxWidth - spacing * (cols - 1)) / cols;
+                  return Wrap(
+                    spacing: spacing,
+                    runSpacing: spacing,
+                    children: [
+                      for (final item in groupedEntries)
+                        SizedBox(
+                          width: cardWidth,
+                          child: _activeDeckCard(
+                            chip: item.chip,
+                            count: item.count,
+                            codeAccent: codeColor(item.chip.code),
+                            canAddMore: folder.length < 12 &&
+                                item.count <
+                                    (item.chip.rarity == ChipRarity.giga
+                                        ? 1
+                                        : (item.chip.rarity == ChipRarity.mega
+                                            ? 2
+                                            : 3)),
+                            canRemove: folder.length > 4,
+                            onAdd: () => addChip(item.chip.id),
+                            onRemove: () => removeOneChip(item.chip.id),
+                          ),
+                        ),
+                    ],
                   );
                 },
               ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 20),
         _sectionHeader(
@@ -1191,6 +1309,175 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _activeDeckCard({
+    required BattleChip chip,
+    required int count,
+    required Color codeAccent,
+    required bool canAddMore,
+    required bool canRemove,
+    required VoidCallback onAdd,
+    required VoidCallback onRemove,
+  }) {
+    return ClipPath(
+      clipper: const ChamferClipper(cutTL: 8, cutBR: 8),
+      child: Container(
+        padding: const EdgeInsets.all(9),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              chip.accentColor.withValues(alpha: 0.16),
+              const Color(0xFF0D1B33),
+            ],
+          ),
+          border: Border(
+            left: BorderSide(color: codeAccent, width: 3.0),
+            top: BorderSide(color: chip.rarity.color.withValues(alpha: 0.45)),
+            right: BorderSide(color: chip.rarity.color.withValues(alpha: 0.30)),
+            bottom: BorderSide(color: chip.rarity.color.withValues(alpha: 0.45)),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Top bar: Combo Code badge + Chip Name + Copy count
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  color: codeAccent,
+                  child: Text(
+                    chip.code,
+                    style: GameText.mono(10, color: const Color(0xFF040812)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    chip.name.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GameText.display(11, letterSpacing: 0.4),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF061124),
+                    border: Border.all(color: Colors.white24),
+                  ),
+                  child: Text(
+                    '×$count',
+                    style: GameText.mono(10, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            // Middle: Icon + PWR/Range + Visual 5×3 Range Grid
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ClipPath(
+                  clipper: const ChamferClipper(cutTL: 5, cutBR: 5),
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    color: chip.accentColor.withValues(alpha: 0.2),
+                    child: Icon(chip.icon, size: 16, color: chip.accentColor),
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'PWR ${chip.damage}',
+                        style: GameText.mono(10.5, color: GameColors.gold),
+                      ),
+                      Text(
+                        chip.rangeLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GameText.mono(9, color: chip.accentColor),
+                      ),
+                    ],
+                  ),
+                ),
+                ChipRangeGrid(
+                  hitCells: chip.rangePreviewCells,
+                  accentColor: chip.accentColor,
+                  isSelf: chip.isSelfRange,
+                  isLockOn: chip.isLockOnRange,
+                  cellSize: 6.5,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            // Bottom quick copy controls (− / +)
+            Row(
+              children: [
+                Expanded(
+                  child: _deckQtyBtn(
+                    icon: Icons.remove,
+                    label: 'REMOVE',
+                    color: GameColors.crimson,
+                    enabled: canRemove,
+                    onTap: onRemove,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _deckQtyBtn(
+                    icon: Icons.add,
+                    label: 'COPY',
+                    color: GameColors.cyan,
+                    enabled: canAddMore,
+                    onTap: onAdd,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _deckQtyBtn({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    final c = enabled ? color : Colors.white24;
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        onTap: enabled ? onTap : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          decoration: BoxDecoration(
+            color: enabled ? c.withValues(alpha: 0.14) : const Color(0xFF0A1426),
+            border: Border.all(color: c.withValues(alpha: enabled ? 0.55 : 0.18)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 12, color: c),
+              const SizedBox(width: 3),
+              Text(label, style: GameText.mono(8.8, color: c)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

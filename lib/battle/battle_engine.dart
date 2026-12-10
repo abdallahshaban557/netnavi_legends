@@ -46,6 +46,8 @@ class FighterState {
   int col;
   double visualX;
   double visualZ;
+  double velX = 0.0;
+  double velZ = 0.0;
   double moveStartX;
   double moveStartZ;
   double moveProgress = 1.0;
@@ -397,6 +399,8 @@ class NetBattleEngine {
     f.busterRecoil = 1.0;
 
     final dir = f.isPlayer1 ? 1.0 : -1.0;
+    // Physical recoil kickback impulse for natural shooting weight
+    f.velX -= dir * (charged ? 2.4 : 1.1);
     final dmg = charged
         ? f.profile.stats.chargeShotDamage
         : f.profile.stats.busterDamage;
@@ -580,6 +584,7 @@ class NetBattleEngine {
       case ChipKind.projectile:
         f.busterRecoil = 1.0;
         final isHeavy = chip.id == 'hi_cannon';
+        f.velX -= dir * (isHeavy ? 3.2 : 2.1);
         // Materialize a real sculpted Arm Cannon right onto the character's hand!
         _attachHandWeaponOverlay(
           f,
@@ -617,6 +622,7 @@ class NetBattleEngine {
         );
       case ChipKind.wideSword:
         f.swordSwing = 1.0;
+        f.velX += dir * 3.8;
         _attachHandWeaponOverlay(
           f,
           BattleVfxBuilder.buildArmSwordOverlay(const Color(0xFF00E5FF), length: 1.05),
@@ -638,6 +644,7 @@ class NetBattleEngine {
         }
       case ChipKind.longSword:
         f.swordSwing = 1.0;
+        f.velX += dir * 4.2;
         _attachHandWeaponOverlay(
           f,
           BattleVfxBuilder.buildArmSwordOverlay(const Color(0xFF69F0AE), length: 1.65),
@@ -654,6 +661,7 @@ class NetBattleEngine {
         _applyInstantTileHit(f, tiles, chip.damage, const Color(0xFF69F0AE));
       case ChipKind.crossBlade:
         f.swordSwing = 1.0;
+        f.velX += dir * 4.6;
         _attachHandWeaponOverlay(
           f,
           BattleVfxBuilder.buildArmSwordOverlay(const Color(0xFFE040FB), length: 1.45),
@@ -971,6 +979,9 @@ class NetBattleEngine {
 
     defender.hp = (defender.hp - totalDmg).clamp(0, defender.maxHp);
     defender.hitFlash = 1.0;
+    // Physical knockback stagger impulse away from the attacker
+    final knockDir = defender.isPlayer1 ? -1.0 : 1.0;
+    defender.velX += knockDir * 4.2;
     if (stunSeconds > 0) {
       defender.stunTimer = math.max(defender.stunTimer, stunSeconds);
     }
@@ -1182,6 +1193,7 @@ class NetBattleEngine {
 
   void _spawnLaserBeam(FighterState f, Color color) {
     final dir = f.isPlayer1 ? 1.0 : -1.0;
+    f.velX -= dir * 3.0;
     final node = BattleVfxBuilder.buildNeoLaserBeam(color, dir: dir)
       ..position = vm.Vector3(
         f.visualX + dir * 4.35,
@@ -1262,26 +1274,28 @@ class NetBattleEngine {
     final targetX = CyberArenaStage.colToX(f.col);
     final targetZ = CyberArenaStage.rowToZ(f.row);
 
-    // Smooth cubic ease-in-out glide between tiles with natural landing absorption
-    if (f.moveProgress < 1.0) {
-      f.moveProgress = (f.moveProgress + dt / f.moveDuration).clamp(0.0, 1.0);
-      final t = f.moveProgress;
-      final eased = t * t * (3.0 - 2.0 * t);
-      f.visualX = f.moveStartX + (targetX - f.moveStartX) * eased;
-      f.visualZ = f.moveStartZ + (targetZ - f.moveStartZ) * eased;
-      f.moveDash = 1.0 - t;
-      if (f.moveProgress >= 1.0) {
-        f.visualX = targetX;
-        f.visualZ = targetZ;
-        f.moveDash = 0.0;
-        f.landSquash = 0.62;
-      }
-    } else {
-      final settle = 1.0 - math.exp(-16.0 * dt);
-      f.visualX += (targetX - f.visualX) * settle;
-      f.visualZ += (targetZ - f.visualZ) * settle;
-      f.moveDash = (f.moveDash - dt * 7.0).clamp(0.0, 1.0);
+    // True 2nd-order critically-damped spring physics so chained moves carve
+    // silky curved trajectories with natural momentum instead of blocky rails!
+    const stiffness = 260.0;
+    const damping = 26.0;
+    final prevSpeed = math.sqrt(f.velX * f.velX + f.velZ * f.velZ);
+    final ax = (targetX - f.visualX) * stiffness - f.velX * damping;
+    final az = (targetZ - f.visualZ) * stiffness - f.velZ * damping;
+    f.velX += ax * dt;
+    f.velZ += az * dt;
+    f.visualX += f.velX * dt;
+    f.visualZ += f.velZ * dt;
+
+    final speed = math.sqrt(f.velX * f.velX + f.velZ * f.velZ);
+    // Soft landing absorption trigger when settling into a tile
+    if (prevSpeed > 2.4 && speed <= 2.4) {
+      f.landSquash = math.max(f.landSquash, 0.58);
     }
+    f.moveDash = (speed / 8.0).clamp(0.0, 1.0);
+
+    // Convert world spring velocity into fighter-local forward (+Z) and lateral (+X)
+    final localVelForward = f.isPlayer1 ? f.velX : -f.velX;
+    final localVelLateral = f.isPlayer1 ? -f.velZ : f.velZ;
 
     // Track opponent angle so head & shoulders naturally follow the rival across rows
     final opponent = f.isPlayer1 ? p2 : p1;
@@ -1306,6 +1320,8 @@ class NetBattleEngine {
       dashDirX: f.dashDirX,
       dashForward: f.dashForward,
       dashLateral: f.dashLateral,
+      localVelForward: localVelForward,
+      localVelLateral: localVelLateral,
       landSquash: f.landSquash,
       opponentAngleYaw: opponentAngleYaw,
       stunned: f.stunTimer > 0,

@@ -7,9 +7,9 @@ import 'package:netnavi_legends/models/navi_models.dart';
 import 'package:netnavi_legends/scene/sculpted_geometry.dart';
 
 /// Holds live references to an articulated 3D NetNavi node hierarchy so the
-/// game loop can smoothly animate athletic combat stances, damped dashes,
-/// elbow/knee flexion, torso twists, buster shots, blade slashes, hit stagger,
-/// charging aura, barriers, and studio poses.
+/// game loop can smoothly animate fluid martial-arts stances, spring-velocity
+/// dashes, natural knee/elbow flexion, torso twists, sword lunges, cannon
+/// recoil, hit stagger, charging aura, barriers, and studio poses.
 class NaviRig {
   NaviRig({
     required this.root,
@@ -59,9 +59,13 @@ class NaviRig {
   final List<PhysicallyBasedMaterial> glowMaterials;
   final Color baseGlowColor;
 
-  // Smoothed joint animation state (eliminates robotic single-frame snaps!)
+  // Smoothed joint state for silky, organic frame-to-frame motion
   bool _poseInit = false;
+  double _stridePhase = 0.0;
+  double _bodyX = 0.0;
   double _bodyY = 0.0;
+  double _bodyZ = 0.0;
+  double _bodyYaw = 0.0;
   double _bodyPitch = 0.0;
   double _bodyRoll = 0.0;
   double _torsoYaw = 0.0;
@@ -106,6 +110,8 @@ class NaviRig {
     double dashDirX = 0.0,
     double dashForward = 0.0,
     double dashLateral = 0.0,
+    double localVelForward = 0.0,
+    double localVelLateral = 0.0,
     double landSquash = 0.0,
     double opponentAngleYaw = 0.0,
     bool stunned = false,
@@ -116,7 +122,7 @@ class NaviRig {
     final safeDt = dt.clamp(0.001, 0.05);
 
     if (defeated) {
-      _defeatProgress = (_defeatProgress + safeDt * 2.8).clamp(0.0, 1.0);
+      _defeatProgress = (_defeatProgress + safeDt * 2.6).clamp(0.0, 1.0);
       final ease = 1.0 - math.pow(1.0 - _defeatProgress, 3).toDouble();
       bodyPivot.position = vm.Vector3(0, -0.34 * ease, -0.14 * ease);
       bodyPivot.rotation = vm.Quaternion.euler(0.15 * ease, 0.42 * ease, 0.12 * ease);
@@ -137,19 +143,23 @@ class NaviRig {
     }
     _defeatProgress = 0.0;
 
-    // Smooth parabolic dash hop (only lifts gently when moving between tiles)
-    final dashArc = math.sin(moveDash * math.pi);
-    final dashHop = dashArc * 0.11;
     final celebrateHop = emote == NaviEmote.celebrate && emoteTimer > 0
-        ? math.sin(emoteTimer * 10.0).abs() * 0.16
+        ? math.sin(emoteTimer * 10.0).abs() * 0.15
         : 0.0;
 
-    // Normalize directional dash signals (supports legacy dashDirX + full 2D forward/lateral)
-    final fwdDash = dashForward != 0.0 ? dashForward : dashDirX;
-    final latDash = dashLateral;
+    // Continuous velocity magnitude drives organic stride cycles & banking lean
+    final moveSpeed = math.sqrt(
+      localVelForward * localVelForward + localVelLateral * localVelLateral,
+    );
+    final moveIntensity = (moveSpeed / 7.5).clamp(0.0, 1.25);
+    if (moveIntensity > 0.05) {
+      _stridePhase += safeDt * (9.5 + moveIntensity * 7.5);
+    }
 
-    // ---- TARGET JOINT ANGLES ----
+    double targetBodyX = 0.0;
     double targetBodyY;
+    double targetBodyZ = 0.0;
+    double targetBodyYaw = 0.0;
     double targetBodyPitch;
     double targetBodyRoll;
     double targetTorsoYaw;
@@ -173,112 +183,144 @@ class NaviRig {
     double targetRKnee;
 
     if (inCombat) {
-      // Dynamic athletic fighting stance with living breathing rhythm & weight shift!
-      final rhythm = math.sin(time * 4.4);
-      final slowShift = math.sin(time * 2.2);
-      final stanceCrouch = 0.28 + rhythm * 0.035 + landSquash * 0.28;
+      // Fluid martial-arts figure-8 weight transfer & breathing cadence
+      final rhythm = math.sin(time * 4.2);
+      final halfRhythm = math.sin(time * 2.1);
+      final cosRhythm = math.cos(time * 2.1);
 
-      // Grounded hip drop compensating for knee bend + landing squash + agile hop
-      targetBodyY = -0.055 - landSquash * 0.055 + rhythm * 0.014 + dashHop;
+      // Normalized velocity components in fighter-local space
+      final normFwd = (localVelForward / 7.5).clamp(-1.3, 1.3);
+      final normLat = (localVelLateral / 7.5).clamp(-1.3, 1.3);
 
-      // Lean body naturally into 2D dash momentum (forward/back pitch + lateral strafe roll)
-      targetBodyPitch = (fwdDash * dashArc * 0.24) - hitFlash * 0.20;
-      targetBodyRoll = (-latDash * dashArc * 0.26) +
-          slowShift * 0.03 +
-          (hitFlash > 0 ? math.sin(time * 50) * 0.10 * hitFlash : 0.0);
+      // Smooth parabolic lift proportional to active velocity (no rigid step!)
+      final speedLift = math.sin(moveIntensity.clamp(0.0, 1.0) * math.pi * 0.75) * 0.085;
+      final stanceCrouch = 0.26 + rhythm * 0.03 + landSquash * 0.24;
 
-      // Upper torso: tactical angled boxing stance, tracking opponent + twisting into attacks
-      targetTorsoYaw = 0.22 + (opponentAngleYaw * 0.35).clamp(-0.28, 0.28) + slowShift * 0.04;
-      targetTorsoPitch = 0.10 + (fwdDash * dashArc * 0.12) - hitFlash * 0.18;
-      targetTorsoRoll = -latDash * dashArc * 0.12;
+      // Subtle organic weight sway in idle + smooth grounded crouch
+      targetBodyX = halfRhythm * 0.022 * (1.0 - moveIntensity.clamp(0.0, 1.0));
+      targetBodyY = -0.052 - landSquash * 0.048 + rhythm * 0.016 + speedLift;
+      targetBodyZ = cosRhythm * 0.016 * (1.0 - moveIntensity.clamp(0.0, 1.0));
 
-      // Head locked smoothly onto opponent (or dazed sway when stunned)
+      // Bank & turn whole body fluidly into velocity vector so chained moves curve naturally!
+      targetBodyYaw = (normLat * 0.34).clamp(-0.42, 0.42) +
+          (opponentAngleYaw * 0.22).clamp(-0.22, 0.22);
+      targetBodyPitch = (normFwd * 0.26).clamp(-0.32, 0.36) - hitFlash * 0.24;
+      targetBodyRoll = (-normLat * 0.28).clamp(-0.36, 0.36) +
+          halfRhythm * 0.032 +
+          (hitFlash > 0 ? math.sin(time * 46) * 0.10 * hitFlash : 0.0);
+
+      // Upper torso counter-rotates smoothly in a dynamic fighting guard
+      targetTorsoYaw = 0.24 +
+          (opponentAngleYaw * 0.38).clamp(-0.30, 0.30) -
+          normLat * 0.16 +
+          halfRhythm * 0.05;
+      targetTorsoPitch = 0.11 + (normFwd * 0.14).clamp(-0.18, 0.20) - hitFlash * 0.18;
+      targetTorsoRoll = -normLat * 0.12 - halfRhythm * 0.025;
+
+      // Head tracks rival smoothly across rows
       targetHeadYaw = stunned
-          ? math.sin(time * 8.5) * 0.42
-          : (-0.18 + (opponentAngleYaw * 0.55).clamp(-0.42, 0.42));
+          ? math.sin(time * 8.0) * 0.44
+          : (-0.20 + (opponentAngleYaw * 0.52).clamp(-0.44, 0.44));
       targetHeadPitch = stunned
-          ? 0.18 + math.sin(time * 6.0) * 0.08
-          : (-0.06 + hitFlash * 0.22);
+          ? 0.16 + math.sin(time * 6.0) * 0.08
+          : (-0.06 + hitFlash * 0.22 - normFwd * 0.08);
 
-      // Combat ready arms: right weapon poised forward with natural elbow bend, left guard up!
-      targetRArmYaw = -0.10;
-      targetRArmPitch = -0.58 + rhythm * 0.04;
-      targetRArmRoll = 0.18;
-      targetRElbow = 0.62 - rhythm * 0.04;
+      // Fluid athletic stride cycle driven by continuous spring velocity!
+      final strideWave = math.sin(_stridePhase) * moveIntensity.clamp(0.0, 1.0);
+      final strideLiftL = math.max(0.0, math.cos(_stridePhase)) * moveIntensity.clamp(0.0, 1.0);
+      final strideLiftR = math.max(0.0, -math.cos(_stridePhase)) * moveIntensity.clamp(0.0, 1.0);
 
-      targetLArmYaw = 0.22;
-      targetLArmPitch = -0.52 - rhythm * 0.05;
-      targetLArmRoll = -0.22;
-      targetLElbow = 0.92 + rhythm * 0.05;
+      // Combat-ready arms with subtle opposing swing during dashes
+      targetRArmYaw = -0.10 + strideWave * 0.12;
+      targetRArmPitch = -0.56 + rhythm * 0.045 - strideWave * 0.24;
+      targetRArmRoll = 0.18 + normLat * 0.08;
+      targetRElbow = 0.64 - rhythm * 0.045 + moveIntensity * 0.14;
 
-      // Legs: athletic split stance with real bent knees + directional dash stride!
-      final strideFwd = fwdDash * dashArc * 0.46;
-      final strideLat = latDash * dashArc * 0.26;
-      targetLHipPitch = -0.24 - stanceCrouch * 0.45 + strideFwd;
-      targetLHipRoll = -0.09 - strideLat * 0.5;
-      targetLKnee = stanceCrouch * 1.15 + dashArc * 0.28;
+      targetLArmYaw = 0.24 - strideWave * 0.14;
+      targetLArmPitch = -0.54 - rhythm * 0.05 + strideWave * 0.34;
+      targetLArmRoll = -0.22 + normLat * 0.10;
+      targetLElbow = 0.94 + rhythm * 0.05 + moveIntensity * 0.16;
 
-      targetRHipPitch = 0.06 - stanceCrouch * 0.38 - strideFwd;
-      targetRHipRoll = 0.09 + strideLat * 0.5;
-      targetRKnee = stanceCrouch * 1.05 + dashArc * 0.22;
+      // Legs: split boxing stance at rest, fluid running stride while moving!
+      targetLHipPitch = -0.24 -
+          stanceCrouch * 0.42 +
+          normFwd * 0.22 +
+          strideWave * 0.48 -
+          strideLiftL * 0.24;
+      targetLHipRoll = -0.09 - normLat * 0.18;
+      targetLKnee = stanceCrouch * 1.10 + strideLiftL * 0.58 + moveIntensity * 0.18;
 
-      // ---- COMBAT ATTACK & REACTION OVERRIDES (blended smoothly!) ----
+      targetRHipPitch = 0.06 -
+          stanceCrouch * 0.36 -
+          normFwd * 0.18 -
+          strideWave * 0.48 -
+          strideLiftR * 0.24;
+      targetRHipRoll = 0.09 + normLat * 0.18;
+      targetRKnee = stanceCrouch * 1.02 + strideLiftR * 0.58 + moveIntensity * 0.16;
+
+      // ---- FLUID MULTI-PHASE ATTACK & REACTION OVERRIDES ----
       if (swordSwing > 0.01) {
-        // 3-phase slash: brief wind-up -> explosive diagonal cleave -> follow-through!
-        final p = 1.0 - swordSwing; // 0..1
-        final swingEase = p < 0.22
-            ? -(p / 0.22) * 0.45 // quick athletic wind-up
-            : -0.45 + math.sin(((p - 0.22) / 0.78).clamp(0.0, 1.0) * math.pi * 0.5) * 1.95;
-        targetTorsoYaw = -0.48 + swingEase * 0.72;
-        targetTorsoPitch = 0.18 + math.sin(p * math.pi) * 0.14;
-        targetRArmYaw = -0.85 + swingEase * 1.35;
-        targetRArmPitch = -1.28 + swingEase * 0.22;
-        targetRArmRoll = 0.48 - swingEase * 0.55;
-        targetRElbow = 0.22 + (1.0 - math.sin(p * math.pi)) * 0.35;
-        // Off-hand pulls back for athletic rotational counterbalance
-        targetLArmYaw = 0.35;
-        targetLArmPitch = 0.15;
-        targetLArmRoll = -0.45;
-        targetLElbow = 0.65;
+        final p = 1.0 - swordSwing; // 0 -> 1
+        // Smooth S-curve anticipation -> explosive cleave -> graceful follow-through
+        final swingArc = p < 0.20
+            ? -math.sin((p / 0.20) * math.pi * 0.5) * 0.52
+            : -0.52 + math.sin(((p - 0.20) / 0.80).clamp(0.0, 1.0) * math.pi * 0.5) * 2.15;
+        final lungeFactor = math.sin(p * math.pi);
+        targetBodyZ += lungeFactor * 0.16;
+        targetBodyPitch += lungeFactor * 0.18;
+        targetTorsoYaw = -0.54 + swingArc * 0.78;
+        targetTorsoPitch = 0.20 + lungeFactor * 0.14;
+        targetRArmYaw = -0.90 + swingArc * 1.42;
+        targetRArmPitch = -1.26 + swingArc * 0.22;
+        targetRArmRoll = 0.52 - swingArc * 0.58;
+        targetRElbow = 0.18 + (1.0 - lungeFactor) * 0.38;
+        targetLArmYaw = 0.42;
+        targetLArmPitch = 0.18;
+        targetLArmRoll = -0.48;
+        targetLElbow = 0.62;
+        targetLHipPitch -= lungeFactor * 0.28;
+        targetLKnee += lungeFactor * 0.25;
       } else if (busterRecoil > 0.01 || chargeRatio > 0.05) {
-        // Extended aiming posture + crisp physical kickback recoil
-        final recoilCurve = math.pow(busterRecoil, 1.4).toDouble();
-        final aimBlend = math.max(chargeRatio > 0.05 ? 1.0 : 0.0, (busterRecoil * 1.4).clamp(0.0, 1.0));
-        targetTorsoYaw = 0.36 * aimBlend + recoilCurve * 0.18;
-        targetTorsoPitch = 0.06 - recoilCurve * 0.12;
+        final recoilCurve = math.pow(busterRecoil, 1.35).toDouble();
+        final aimBlend = math.max(
+          chargeRatio > 0.05 ? 1.0 : 0.0,
+          (busterRecoil * 1.45).clamp(0.0, 1.0),
+        );
+        targetBodyZ -= recoilCurve * 0.10;
+        targetTorsoYaw = 0.38 * aimBlend + recoilCurve * 0.20;
+        targetTorsoPitch = 0.06 - recoilCurve * 0.14;
         targetRArmYaw = -0.14 * aimBlend;
-        targetRArmPitch = -1.36 - recoilCurve * 0.24;
+        targetRArmPitch = -1.38 - recoilCurve * 0.24;
         targetRArmRoll = 0.08 + recoilCurve * 0.06;
-        targetRElbow = 0.14 + recoilCurve * 0.36;
-        // Left arm braces backward during fire/charge
-        targetLArmPitch = -0.20 + recoilCurve * 0.22;
-        targetLArmRoll = -0.34;
-        targetLElbow = 0.78;
+        targetRElbow = 0.12 + recoilCurve * 0.34;
+        targetLArmPitch = -0.22 + recoilCurve * 0.26;
+        targetLArmRoll = -0.36;
+        targetLElbow = 0.76;
       }
 
-      if (hitFlash > 0.08) {
-        // Natural staggered flinch when struck
-        targetRArmRoll += 0.32 * hitFlash;
-        targetLArmRoll -= 0.36 * hitFlash;
-        targetRElbow += 0.25 * hitFlash;
-        targetLElbow += 0.20 * hitFlash;
-        targetLKnee += 0.22 * hitFlash;
-        targetRKnee += 0.22 * hitFlash;
+      if (hitFlash > 0.06) {
+        targetBodyZ -= hitFlash * 0.12;
+        targetRArmRoll += 0.34 * hitFlash;
+        targetLArmRoll -= 0.38 * hitFlash;
+        targetRElbow += 0.26 * hitFlash;
+        targetLElbow += 0.22 * hitFlash;
+        targetLKnee += 0.24 * hitFlash;
+        targetRKnee += 0.24 * hitFlash;
       }
     } else {
-      // Calm, grounded hero presentation stance (Roster Showcase & Navi Lab 3D)
-      final breathe = math.sin(time * 2.4);
-      targetBodyY = breathe * 0.012 + dashHop + celebrateHop;
-      targetBodyPitch = hitFlash > 0 ? -0.20 * hitFlash : 0.015 * math.sin(time * 1.8);
-      targetBodyRoll = (-fwdDash * moveDash * 0.22) +
-          (hitFlash > 0 ? math.sin(time * 55) * 0.12 * hitFlash : 0.0);
+      // Calm, organic heroic studio stance (Character Select & Customize Hangar)
+      final breathe = math.sin(time * 2.2);
+      final slowSway = math.sin(time * 1.1);
+      targetBodyY = breathe * 0.010 + celebrateHop;
+      targetBodyPitch = 0.012 * math.sin(time * 1.6);
+      targetBodyRoll = slowSway * 0.012;
 
-      targetTorsoYaw = math.sin(time * 1.2) * 0.04;
-      targetTorsoPitch = breathe * 0.015;
-      targetTorsoRoll = 0.0;
+      targetTorsoYaw = slowSway * 0.045;
+      targetTorsoPitch = breathe * 0.014;
+      targetTorsoRoll = -slowSway * 0.012;
 
-      targetHeadYaw = math.sin(time * 1.1) * 0.08;
-      targetHeadPitch = math.sin(time * 1.7) * 0.025;
+      targetHeadYaw = math.sin(time * 0.95) * 0.075;
+      targetHeadPitch = math.sin(time * 1.5) * 0.022;
       if (emote == NaviEmote.scan && emoteTimer > 0) {
         targetHeadYaw = math.sin(time * 6.0) * 0.45;
         targetHeadPitch = -0.08;
@@ -287,16 +329,15 @@ class NaviRig {
         targetHeadPitch = -0.05;
       }
 
-      // Natural slightly relaxed arms with soft elbow bend (not stiff sticks!)
-      targetRArmYaw = -0.05;
-      targetRArmPitch = -0.14 + breathe * 0.03;
+      targetRArmYaw = -0.06;
+      targetRArmPitch = -0.14 + breathe * 0.028;
       targetRArmRoll = 0.12;
-      targetRElbow = 0.18;
+      targetRElbow = 0.22;
 
-      targetLArmYaw = 0.05;
-      targetLArmPitch = 0.06 - breathe * 0.03;
+      targetLArmYaw = 0.06;
+      targetLArmPitch = 0.05 - breathe * 0.028;
       targetLArmRoll = -0.13;
-      targetLElbow = 0.22;
+      targetLElbow = 0.26;
 
       if (emote == NaviEmote.wave && emoteTimer > 0) {
         final waveOsc = math.sin(time * 14.0) * 0.35;
@@ -327,27 +368,29 @@ class NaviRig {
         targetRElbow = 0.15;
       }
 
-      // Subtle natural planted stance with slight athletic knee ease
-      targetLHipPitch = -0.03;
-      targetLHipRoll = -0.05;
-      targetLKnee = 0.06;
+      targetLHipPitch = -0.04;
+      targetLHipRoll = -0.055;
+      targetLKnee = 0.08;
       targetRHipPitch = 0.03;
-      targetRHipRoll = 0.05;
-      targetRKnee = 0.06;
+      targetRHipRoll = 0.055;
+      targetRKnee = 0.08;
     }
 
     // ---- SMOOTH DAMPED INTERPOLATION ACROSS ALL JOINTS ----
-    final bodySpeed = inCombat ? 18.0 : 12.0;
-    final limbSpeed = (swordSwing > 0.01 || busterRecoil > 0.15) ? 28.0 : 15.0;
+    final bodySpeed = inCombat ? 16.0 : 10.0;
+    final limbSpeed = (swordSwing > 0.01 || busterRecoil > 0.15) ? 26.0 : 14.0;
 
+    _bodyX = _damp(_bodyX, targetBodyX, bodySpeed, safeDt);
     _bodyY = _damp(_bodyY, targetBodyY, bodySpeed, safeDt);
+    _bodyZ = _damp(_bodyZ, targetBodyZ, bodySpeed, safeDt);
+    _bodyYaw = _damp(_bodyYaw, targetBodyYaw, bodySpeed, safeDt);
     _bodyPitch = _damp(_bodyPitch, targetBodyPitch, bodySpeed, safeDt);
     _bodyRoll = _damp(_bodyRoll, targetBodyRoll, bodySpeed, safeDt);
     _torsoYaw = _damp(_torsoYaw, targetTorsoYaw, limbSpeed, safeDt);
     _torsoPitch = _damp(_torsoPitch, targetTorsoPitch, bodySpeed, safeDt);
     _torsoRoll = _damp(_torsoRoll, targetTorsoRoll, bodySpeed, safeDt);
-    _headYaw = _damp(_headYaw, targetHeadYaw, 14.0, safeDt);
-    _headPitch = _damp(_headPitch, targetHeadPitch, 14.0, safeDt);
+    _headYaw = _damp(_headYaw, targetHeadYaw, 13.0, safeDt);
+    _headPitch = _damp(_headPitch, targetHeadPitch, 13.0, safeDt);
 
     _rArmYaw = _damp(_rArmYaw, targetRArmYaw, limbSpeed, safeDt);
     _rArmPitch = _damp(_rArmPitch, targetRArmPitch, limbSpeed, safeDt);
@@ -367,9 +410,9 @@ class NaviRig {
     _rKnee = _damp(_rKnee, targetRKnee, bodySpeed, safeDt);
     _poseInit = true;
 
-    bodyPivot.position = vm.Vector3(0, _bodyY, 0);
+    bodyPivot.position = vm.Vector3(_bodyX, _bodyY, _bodyZ);
     bodyPivot.scale = vm.Vector3.all(1.0);
-    bodyPivot.rotation = vm.Quaternion.euler(0, _bodyPitch, _bodyRoll);
+    bodyPivot.rotation = vm.Quaternion.euler(_bodyYaw, _bodyPitch, _bodyRoll);
     torsoPivot.rotation = vm.Quaternion.euler(_torsoYaw, _torsoPitch, _torsoRoll);
     headNode.rotation = vm.Quaternion.euler(_headYaw, _headPitch, 0);
 
@@ -434,7 +477,7 @@ class NaviRig {
       }
     }
 
-    // Subtle emissive accent pulse (restrained so sculpted bevels stay crisp)
+    // Subtle emissive accent pulse (restrained so sculpted curves stay crisp)
     final glowBoost = 0.70 + chargeRatio * 0.75 + (emote == NaviEmote.focusSync ? 0.32 : 0.0);
     final hdr = colorToHdrVec4(baseGlowColor, intensity: glowBoost);
     for (final gm in glowMaterials) {
@@ -443,51 +486,44 @@ class NaviRig {
   }
 }
 
-/// Procedurally constructs a realistic, anatomically sculpted 3D NetNavi in
-/// `flutter_scene` using custom lofted armor, beveled plates, and layered PBR
-/// materials (clearcoat anodized armor, satin trim, matte carbon undersuit,
-/// machined titanium joints, and smoked visor glass).
+/// Procedurally constructs a sleek, aerodynamic, organically contoured 3D
+/// NetNavi in `flutter_scene` using smooth multi-ring anatomical lofts and
+/// curved armor shells (eliminating blocky rectangular plates and harsh seams).
 class NaviMeshBuilder {
   static NaviRig build(NetNaviProfile profile) {
     // ---- LAYERED REALISTIC PBR MATERIALS ----
-    // Primary anodized/painted armor with automotive clearcoat sheen
     final primaryMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(profile.primaryColor)
       ..metallicFactor = profile.metallic
       ..roughnessFactor = profile.roughness
-      ..clearcoat = (0.55 - profile.roughness * 0.35).clamp(0.15, 0.65)
-      ..clearcoatRoughness = (profile.roughness * 0.45).clamp(0.08, 0.35);
+      ..clearcoat = (0.58 - profile.roughness * 0.35).clamp(0.18, 0.68)
+      ..clearcoatRoughness = (profile.roughness * 0.42).clamp(0.08, 0.32);
 
-    // Secondary brushed armor trim
     final secondaryMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(profile.secondaryColor)
       ..metallicFactor = (profile.metallic * 0.85).clamp(0.18, 0.92)
       ..roughnessFactor = (profile.roughness + 0.14).clamp(0.22, 0.88)
-      ..clearcoat = 0.20
-      ..clearcoatRoughness = 0.32;
+      ..clearcoat = 0.24
+      ..clearcoatRoughness = 0.28;
 
-    // Matte dark carbon-weave undersuit for realistic material contrast
     final carbonUndersuitMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF151C2B))
       ..metallicFactor = 0.25
-      ..roughnessFactor = 0.68;
+      ..roughnessFactor = 0.66;
 
-    // Machined satin titanium/gunmetal for mechanical joints, bezels, & rails
     final titaniumJointMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF7D8DA6))
       ..metallicFactor = 0.88
-      ..roughnessFactor = 0.24
-      ..clearcoat = 0.25
-      ..clearcoatRoughness = 0.18;
+      ..roughnessFactor = 0.22
+      ..clearcoat = 0.28
+      ..clearcoatRoughness = 0.16;
 
-    // Natural skin material for sculpted face & jawline
     final faceSkinMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFFEBC5A8))
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.56
       ..specular = 0.35;
 
-    // Glossy smoked visor glass & optical housing
     final smokedGlassMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF0A1220))
       ..metallicFactor = 0.18
@@ -495,19 +531,17 @@ class NaviMeshBuilder {
       ..clearcoat = 0.92
       ..clearcoatRoughness = 0.05;
 
-    // Emissive cyber optics & energy cores
     final glowMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(profile.glowColor)
       ..metallicFactor = 0.08
-      ..roughnessFactor = 0.20
+      ..roughnessFactor = 0.18
       ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.72);
 
-    // Bright ceramic-titanium accent (crests, blades, trim)
     final accentCeramicMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFFE8F1FA))
       ..metallicFactor = 0.42
-      ..roughnessFactor = 0.22
-      ..clearcoat = 0.48
+      ..roughnessFactor = 0.20
+      ..clearcoat = 0.50
       ..clearcoatRoughness = 0.14;
 
     final armorMaterials = [primaryMat, secondaryMat];
@@ -517,7 +551,6 @@ class NaviMeshBuilder {
     final bodyPivot = Node(name: 'body_pivot');
     root.add(bodyPivot);
 
-    // Subtle underfoot cyber-data ring (flush with pedestal)
     final baseRingNode = Node(
       name: 'base_ring',
       mesh: Mesh(
@@ -527,222 +560,181 @@ class NaviMeshBuilder {
     )..position = vm.Vector3(0, 0.018, 0);
     root.add(baseRingNode);
 
-    // Chassis proportion tuning
     final torsoScaleX = switch (profile.chassis) {
-      ChassisStyle.aegis => 1.18,
+      ChassisStyle.aegis => 1.16,
       ChassisStyle.phantom => 0.88,
       ChassisStyle.striker => 1.0,
-      ChassisStyle.techCore => 1.05,
+      ChassisStyle.techCore => 1.04,
     };
     final chestDepthScale = switch (profile.chassis) {
-      ChassisStyle.aegis => 1.18,
+      ChassisStyle.aegis => 1.16,
       ChassisStyle.phantom => 0.90,
       ChassisStyle.striker => 1.0,
       ChassisStyle.techCore => 1.06,
     };
 
     // =========================================================================
-    // 1. SCULPTED PELVIS, ABDOMEN & ANATOMICAL V-TAPERED TORSO
+    // 1. SLEEK ORGANIC PELVIS, TAPERED WAIST & SCULPTED PECTORAL CUIRASS
     // =========================================================================
 
-    // Sculpted pelvis core with armored V-front & contoured rear
+    // Smooth anatomical pelvis shell (organic curvature — no boxy slabs!)
     final pelvis = Node(
       name: 'pelvis',
       mesh: Mesh(
         SculptedGeometry.loft(
           [
-            LoftRing(y: -0.09, rx: 0.055, rzFront: 0.075, rzBack: 0.068, superellipse: 2.6, frontRidge: 0.014),
-            LoftRing(y: -0.04, rx: 0.145 * torsoScaleX, rzFront: 0.105, rzBack: 0.105, superellipse: 3.0, frontRidge: 0.018),
-            LoftRing(y: 0.04, rx: 0.168 * torsoScaleX, rzFront: 0.112, rzBack: 0.112, superellipse: 3.4, frontRidge: 0.012, hardEdge: true),
-            LoftRing(y: 0.09, rx: 0.155 * torsoScaleX, rzFront: 0.102, rzBack: 0.104, superellipse: 3.0),
+            LoftRing(y: -0.095, rx: 0.048, rzFront: 0.070, rzBack: 0.068, superellipse: 2.0, frontRidge: 0.014),
+            LoftRing(y: -0.045, rx: 0.136 * torsoScaleX, rzFront: 0.102, rzBack: 0.106, superellipse: 2.15, frontRidge: 0.016),
+            LoftRing(y: 0.025, rx: 0.162 * torsoScaleX, rzFront: 0.112, rzBack: 0.114, superellipse: 2.25, frontRidge: 0.012),
+            LoftRing(y: 0.088, rx: 0.146 * torsoScaleX, rzFront: 0.100, rzBack: 0.104, superellipse: 2.15),
           ],
-          segments: 24,
+          segments: 28,
         ),
         secondaryMat,
       ),
     )..position = vm.Vector3(0, 0.82, 0);
     bodyPivot.add(pelvis);
 
-    // Sculpted beveled belt buckle & side hip-armor faulds
+    // Curved flush belt sash & glowing core clasp
     pelvis.add(
       Node(
         mesh: Mesh(
-          SculptedGeometry.beveledPlate(
-            width: 0.11,
-            height: 0.085,
-            depth: 0.055,
-            topWidthScale: 1.15,
-            bevel: 0.012,
-            frontCurve: 0.010,
+          SculptedGeometry.curvedBand(
+            radiusX: 0.160 * torsoScaleX,
+            radiusZ: 0.116,
+            height: 0.044,
+            thickness: 0.016,
+            arcRadians: math.pi * 0.95,
+            yCurveBow: -0.014,
+            segments: 22,
           ),
           titaniumJointMat,
         ),
-      )..position = vm.Vector3(0, 0.025, 0.112),
+      )..position = vm.Vector3(0, 0.045, 0.004),
     );
     pelvis.add(
       Node(
-        mesh: Mesh(
-          SculptedGeometry.beveledPlate(
-            width: 0.062,
-            height: 0.042,
-            depth: 0.025,
-            bevel: 0.006,
-          ),
-          glowMat,
-        ),
-      )..position = vm.Vector3(0, 0.025, 0.138),
+        mesh: Mesh(SphereGeometry(radius: 0.030, segments: 14, rings: 10), glowMat),
+      )
+        ..position = vm.Vector3(0, 0.032, 0.122)
+        ..scale = vm.Vector3(1.15, 0.85, 0.55),
     );
-    for (final side in [-1.0, 1.0]) {
-      // Angled contoured hip-skirt armor plates
-      pelvis.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.055,
-              height: 0.16,
-              depth: 0.19,
-              topWidthScale: 0.82,
-              topDepthScale: 0.85,
-              bevel: 0.011,
-              superellipse: 3.4,
-            ),
-            primaryMat,
-          ),
-        )
-          ..position = vm.Vector3(side * 0.168 * torsoScaleX, -0.015, 0.005)
-          ..rotation = vm.Quaternion.euler(0, 0, side * 0.16),
-      );
-    }
 
-    // Articulated upper-body pivot at waist so torso twists naturally during attacks & dashes
+    // Articulated upper-body pivot at waist
     final torsoPivot = Node(name: 'torso_pivot')..position = vm.Vector3(0, 0.90, 0);
     bodyPivot.add(torsoPivot);
 
-    // Anatomical tapered carbon-weave abdomen/waist core (replaces straight cylinder!)
+    // Smooth athletic hourglass abdomen/obliques core
     final waist = Node(
       name: 'waist',
       mesh: Mesh(
         SculptedGeometry.loft(
           [
-            LoftRing(y: -0.10, rx: 0.140 * torsoScaleX, rzFront: 0.095, rzBack: 0.098, zOffset: -0.004, superellipse: 2.4),
-            LoftRing(y: -0.02, rx: 0.136 * torsoScaleX, rzFront: 0.102, rzBack: 0.096, zOffset: 0.004, superellipse: 2.3),
-            LoftRing(y: 0.06, rx: 0.155 * torsoScaleX, rzFront: 0.112, rzBack: 0.104, zOffset: 0.006, superellipse: 2.5),
-            LoftRing(y: 0.12, rx: 0.178 * torsoScaleX, rzFront: 0.122, rzBack: 0.112, zOffset: 0.004, superellipse: 2.7),
+            LoftRing(y: -0.10, rx: 0.136 * torsoScaleX, rzFront: 0.094, rzBack: 0.098, zOffset: -0.004, superellipse: 2.05),
+            LoftRing(y: -0.02, rx: 0.132 * torsoScaleX, rzFront: 0.100, rzBack: 0.095, zOffset: 0.005, superellipse: 2.0),
+            LoftRing(y: 0.06, rx: 0.152 * torsoScaleX, rzFront: 0.112, rzBack: 0.104, zOffset: 0.007, superellipse: 2.1),
+            LoftRing(y: 0.13, rx: 0.178 * torsoScaleX, rzFront: 0.124, rzBack: 0.114, zOffset: 0.005, superellipse: 2.15),
           ],
-          segments: 24,
+          segments: 28,
         ),
         carbonUndersuitMat,
       ),
     )..position = vm.Vector3(0, 0.09, 0);
     torsoPivot.add(waist);
 
-    // Layered anatomical abdominal armor segments on front + spine plates on back
-    for (var i = 0; i < 3; i++) {
-      final yOff = -0.055 + i * 0.052;
-      final wScale = 0.85 + i * 0.12;
+    // Flush curved anatomical rib/ab bands (curved arcs hugging the torso, NOT flat bricks!)
+    for (var i = 0; i < 2; i++) {
+      final yOff = -0.032 + i * 0.056;
+      final rScale = 0.96 + i * 0.08;
       waist.add(
         Node(
           mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.16 * wScale * torsoScaleX,
-              height: 0.044,
-              depth: 0.036,
-              topWidthScale: 1.08,
-              bevel: 0.008,
-              frontCurve: 0.010,
+            SculptedGeometry.curvedBand(
+              radiusX: 0.140 * rScale * torsoScaleX,
+              radiusZ: 0.108 * rScale,
+              height: 0.036,
+              thickness: 0.014,
+              arcRadians: math.pi * 0.62,
+              yCurveBow: -0.008,
+              segments: 18,
             ),
             secondaryMat,
           ),
-        )..position = vm.Vector3(0, yOff, 0.098 + i * 0.006),
-      );
-      // Dorsal spine vertebrae segments
-      waist.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.065,
-              height: 0.042,
-              depth: 0.034,
-              bevel: 0.008,
-            ),
-            titaniumJointMat,
-          ),
-        )..position = vm.Vector3(0, yOff, -0.098 - i * 0.004),
+        )..position = vm.Vector3(0, yOff, 0.004),
       );
     }
 
-    // Sculpted V-tapered anatomical chest & ribcage cuirass
+    // Sleek organically contoured V-tapered pectoral cuirass & ribcage
     final chest = Node(
       name: 'chest',
       mesh: Mesh(
         SculptedGeometry.loft(
           [
             LoftRing(
-              y: -0.15,
-              rx: 0.168 * torsoScaleX,
-              rzFront: 0.118 * chestDepthScale,
-              rzBack: 0.110 * chestDepthScale,
-              superellipse: 2.8,
+              y: -0.155,
+              rx: 0.162 * torsoScaleX,
+              rzFront: 0.115 * chestDepthScale,
+              rzBack: 0.108 * chestDepthScale,
+              superellipse: 2.1,
             ),
             LoftRing(
-              y: -0.06,
-              rx: 0.205 * torsoScaleX,
-              rzFront: 0.148 * chestDepthScale,
+              y: -0.065,
+              rx: 0.202 * torsoScaleX,
+              rzFront: 0.152 * chestDepthScale,
               rzBack: 0.128 * chestDepthScale,
-              zOffset: 0.010,
-              superellipse: 3.1,
-              frontRidge: 0.018,
+              zOffset: 0.012,
+              superellipse: 2.2,
+              frontRidge: 0.016,
               backRidge: 0.012,
             ),
             LoftRing(
-              y: 0.05,
-              rx: 0.242 * torsoScaleX,
-              rzFront: 0.162 * chestDepthScale,
-              rzBack: 0.142 * chestDepthScale,
-              zOffset: 0.014,
-              superellipse: 3.3,
+              y: 0.045,
+              rx: 0.244 * torsoScaleX,
+              rzFront: 0.172 * chestDepthScale,
+              rzBack: 0.145 * chestDepthScale,
+              zOffset: 0.016,
+              superellipse: 2.25,
               frontRidge: 0.022,
-              backRidge: 0.016,
-              hardEdge: true,
+              backRidge: 0.014,
             ),
             LoftRing(
-              y: 0.13,
-              rx: 0.228 * torsoScaleX,
-              rzFront: 0.132 * chestDepthScale,
-              rzBack: 0.130 * chestDepthScale,
+              y: 0.125,
+              rx: 0.226 * torsoScaleX,
+              rzFront: 0.136 * chestDepthScale,
+              rzBack: 0.132 * chestDepthScale,
               zOffset: 0.004,
-              superellipse: 2.9,
+              superellipse: 2.15,
               frontRidge: 0.010,
             ),
             LoftRing(
-              y: 0.18,
-              rx: 0.155 * torsoScaleX,
-              rzFront: 0.098 * chestDepthScale,
-              rzBack: 0.102 * chestDepthScale,
+              y: 0.182,
+              rx: 0.148 * torsoScaleX,
+              rzFront: 0.095 * chestDepthScale,
+              rzBack: 0.100 * chestDepthScale,
               zOffset: -0.006,
-              superellipse: 2.4,
+              superellipse: 2.05,
             ),
           ],
-          segments: 28,
+          segments: 32,
         ),
         primaryMat,
       ),
     )..position = vm.Vector3(0, 0.31, 0);
     torsoPivot.add(chest);
 
-    // Sculpted armored collar gorget wrapping the base of the neck
+    // Flush curved collar gorget + upper chest accent band (wraps seamlessly around chest!)
     chest.add(
       Node(
         mesh: Mesh(
           SculptedGeometry.curvedBand(
-            radiusX: 0.115 * torsoScaleX,
-            radiusZ: 0.105,
-            height: 0.065,
-            thickness: 0.024,
+            radiusX: 0.112 * torsoScaleX,
+            radiusZ: 0.102,
+            height: 0.058,
+            thickness: 0.020,
             arcRadians: math.pi * 1.45,
             topRadiusScale: 0.90,
-            yCurveBow: -0.015,
-            segments: 20,
+            yCurveBow: -0.014,
+            segments: 24,
           ),
           secondaryMat,
         ),
@@ -750,406 +742,289 @@ class NaviMeshBuilder {
         ..position = vm.Vector3(0, 0.165, -0.005)
         ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi),
     );
-
-    // Mirrored sculpted pectoral armor plates & clavicle ridges
-    for (final side in [-1.0, 1.0]) {
-      final pecPlate = Node(
+    chest.add(
+      Node(
         mesh: Mesh(
-          SculptedGeometry.beveledPlate(
-            width: 0.155 * torsoScaleX,
-            height: 0.145,
-            depth: 0.052,
-            topWidthScale: 1.12,
-            topDepthScale: 0.78,
-            bevel: 0.012,
-            frontCurve: 0.014,
-            superellipse: 3.4,
+          SculptedGeometry.curvedBand(
+            radiusX: 0.244 * torsoScaleX,
+            radiusZ: 0.174 * chestDepthScale,
+            height: 0.052,
+            thickness: 0.014,
+            arcRadians: math.pi * 0.72,
+            yCurveBow: -0.024,
+            segments: 24,
           ),
-          profile.chassis == ChassisStyle.aegis ? secondaryMat : primaryMat,
+          secondaryMat,
         ),
-      )
-        ..position = vm.Vector3(side * 0.105 * torsoScaleX, 0.035, 0.132 * chestDepthScale)
-        ..rotation = vm.Quaternion.euler(side * 0.24, -0.14, -side * 0.08);
-      chest.add(pecPlate);
+      )..position = vm.Vector3(0, 0.090, 0.012),
+    );
 
-      // Subtle titanium intake vent accent beneath pectoral
-      chest.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.075 * torsoScaleX,
-              height: 0.024,
-              depth: 0.028,
-              bevel: 0.005,
-            ),
-            titaniumJointMat,
-          ),
-        )
-          ..position = vm.Vector3(side * 0.13 * torsoScaleX, -0.055, 0.125 * chestDepthScale)
-          ..rotation = vm.Quaternion.euler(side * 0.32, 0.12, side * 0.15),
-      );
-
-      // Shoulder-blade / clavicle bridge trim
-      chest.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.072,
-              height: 0.048,
-              depth: 0.21 * chestDepthScale,
-              topWidthScale: 0.75,
-              bevel: 0.009,
-            ),
-            secondaryMat,
-          ),
-        )
-          ..position = vm.Vector3(side * 0.145 * torsoScaleX, 0.142, 0.0)
-          ..rotation = vm.Quaternion.euler(0, 0, -side * 0.26),
-      );
-    }
-
-    // Chassis-specific chest core & armor styling
+    // Chassis-specific chest core styling (smooth round/curved forms)
     if (profile.chassis == ChassisStyle.aegis) {
-      // Heavy fortress collar brow & armored core shield
       chest.add(
         Node(
           mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.44,
-              height: 0.095,
-              depth: 0.12,
-              topWidthScale: 0.88,
-              bevel: 0.014,
-              frontCurve: 0.018,
+            SculptedGeometry.curvedBand(
+              radiusX: 0.258 * torsoScaleX,
+              radiusZ: 0.184 * chestDepthScale,
+              height: 0.088,
+              thickness: 0.024,
+              arcRadians: math.pi * 0.82,
+              yCurveBow: -0.020,
+              segments: 24,
             ),
             secondaryMat,
           ),
-        )..position = vm.Vector3(0, 0.145, 0.09),
+        )..position = vm.Vector3(0, 0.105, 0.018),
       );
       chest.add(
         Node(
           mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.15,
-              height: 0.13,
-              depth: 0.042,
-              topWidthScale: 1.18,
-              bevel: 0.012,
-            ),
+            TorusGeometry(radius: 0.082, tubeRadius: 0.018, radialSegments: 24, tubularSegments: 10),
             titaniumJointMat,
           ),
-        )..position = vm.Vector3(0, 0.02, 0.185),
+        )
+          ..position = vm.Vector3(0, 0.025, 0.182 * chestDepthScale)
+          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2),
       );
       chest.add(
         Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.095,
-              height: 0.082,
-              depth: 0.025,
-              topWidthScale: 1.15,
-              bevel: 0.008,
-            ),
-            glowMat,
-          ),
-        )..position = vm.Vector3(0, 0.02, 0.205),
+          mesh: Mesh(SphereGeometry(radius: 0.064, segments: 20, rings: 14), glowMat),
+        )
+          ..position = vm.Vector3(0, 0.025, 0.178 * chestDepthScale)
+          ..scale = vm.Vector3(1.0, 1.0, 0.45),
       );
     } else if (profile.chassis == ChassisStyle.techCore) {
-      // Recessed multi-ring overdrive reactor bezel + glowing energy sphere
       chest.add(
         Node(
           mesh: Mesh(
-            TorusGeometry(radius: 0.092, tubeRadius: 0.022, radialSegments: 24, tubularSegments: 12),
+            TorusGeometry(radius: 0.090, tubeRadius: 0.020, radialSegments: 26, tubularSegments: 12),
             titaniumJointMat,
           ),
         )
-          ..position = vm.Vector3(0, 0.025, 0.168)
+          ..position = vm.Vector3(0, 0.028, 0.176 * chestDepthScale)
           ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2),
       );
       chest.add(
         Node(
           mesh: Mesh(
-            TorusGeometry(radius: 0.068, tubeRadius: 0.010, radialSegments: 20, tubularSegments: 8),
+            TorusGeometry(radius: 0.065, tubeRadius: 0.009, radialSegments: 22, tubularSegments: 8),
             secondaryMat,
           ),
         )
-          ..position = vm.Vector3(0, 0.025, 0.178)
+          ..position = vm.Vector3(0, 0.028, 0.186 * chestDepthScale)
           ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2),
       );
       chest.add(
         Node(
-          mesh: Mesh(SphereGeometry(radius: 0.058, segments: 20, rings: 14), glowMat),
-        )..position = vm.Vector3(0, 0.025, 0.170),
+          mesh: Mesh(SphereGeometry(radius: 0.056, segments: 20, rings: 14), glowMat),
+        )..position = vm.Vector3(0, 0.028, 0.176 * chestDepthScale),
       );
     } else {
-      // Sculpted hexagonal Navi Emblem bezel + recessed glowing core
+      // Smooth recessed circular/beveled Navi Emblem core
       chest.add(
         Node(
           mesh: Mesh(
-            SculptedGeometry.loft(
-              [
-                const LoftRing(y: -0.024, rx: 0.088, rz: 0.088, superellipse: 2.2),
-                const LoftRing(y: 0.008, rx: 0.084, rz: 0.084, superellipse: 2.2, hardEdge: true),
-                const LoftRing(y: 0.022, rx: 0.068, rz: 0.068, superellipse: 2.2),
-              ],
-              segments: 6,
-            ),
+            TorusGeometry(radius: 0.074, tubeRadius: 0.015, radialSegments: 24, tubularSegments: 10),
             titaniumJointMat,
           ),
         )
-          ..position = vm.Vector3(0, 0.028, 0.160 * chestDepthScale)
+          ..position = vm.Vector3(0, 0.032, 0.176 * chestDepthScale)
           ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2),
       );
       chest.add(
         Node(
-          mesh: Mesh(
-            SculptedGeometry.loft(
-              [
-                const LoftRing(y: -0.014, rx: 0.058, rz: 0.058, superellipse: 2.0),
-                const LoftRing(y: 0.014, rx: 0.048, rz: 0.048, superellipse: 2.0),
-              ],
-              segments: 6,
-            ),
-            glowMat,
-          ),
+          mesh: Mesh(SphereGeometry(radius: 0.060, segments: 20, rings: 14), glowMat),
         )
-          ..position = vm.Vector3(0, 0.028, 0.175 * chestDepthScale)
-          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2),
+          ..position = vm.Vector3(0, 0.032, 0.172 * chestDepthScale)
+          ..scale = vm.Vector3(1.0, 1.0, 0.42),
       );
     }
 
     // =========================================================================
-    // 2. ANATOMICAL NECK, SCULPTED HEAD/JAW & CONTOURED ARMORED HELMET
+    // 2. ANATOMICAL NECK, SCULPTED FACE & AERODYNAMIC HELMET
     // =========================================================================
     final headNode = Node(name: 'head')..position = vm.Vector3(0, 0.62, 0.008);
     torsoPivot.add(headNode);
 
-    // Sculpted anatomical neck + twin titanium tendon struts
     headNode.add(
       Node(
         mesh: Mesh(
           SculptedGeometry.loft(
-            [
-              const LoftRing(y: -0.155, rx: 0.072, rzFront: 0.068, rzBack: 0.072, zOffset: -0.010),
-              const LoftRing(y: -0.095, rx: 0.060, rzFront: 0.058, rzBack: 0.064, zOffset: -0.004),
-              const LoftRing(y: -0.040, rx: 0.062, rzFront: 0.062, rzBack: 0.066, zOffset: 0.0),
+            const [
+              LoftRing(y: -0.155, rx: 0.070, rzFront: 0.066, rzBack: 0.070, zOffset: -0.010),
+              LoftRing(y: -0.095, rx: 0.058, rzFront: 0.056, rzBack: 0.062, zOffset: -0.004),
+              LoftRing(y: -0.040, rx: 0.060, rzFront: 0.060, rzBack: 0.064, zOffset: 0.0),
             ],
-            segments: 18,
+            segments: 22,
           ),
           carbonUndersuitMat,
         ),
       ),
     );
-    for (final side in [-1.0, 1.0]) {
-      headNode.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.022,
-              height: 0.10,
-              depth: 0.022,
-              bevel: 0.004,
-            ),
-            titaniumJointMat,
-          ),
-        )
-          ..position = vm.Vector3(side * 0.052, -0.105, 0.022)
-          ..rotation = vm.Quaternion.euler(0, 0.12, side * 0.16),
-      );
-    }
 
-    // Sculpted anatomical head/face with real chin, jawline, cheekbones & brow
+    // High-res sculpted anatomical face with smooth chin, jawline & cheekbones
     headNode.add(
       Node(
         mesh: Mesh(
           SculptedGeometry.loft(
-            [
-              const LoftRing(y: -0.102, rx: 0.032, rzFront: 0.058, rzBack: 0.042, zOffset: 0.036, superellipse: 2.0, frontRidge: 0.008),
-              const LoftRing(y: -0.076, rx: 0.068, rzFront: 0.095, rzBack: 0.072, zOffset: 0.024, superellipse: 2.2, frontRidge: 0.012),
-              const LoftRing(y: -0.038, rx: 0.096, rzFront: 0.112, rzBack: 0.096, zOffset: 0.014, superellipse: 2.1, frontRidge: 0.010),
-              const LoftRing(y: 0.004, rx: 0.108, rzFront: 0.118, rzBack: 0.112, zOffset: 0.006, superellipse: 2.1, frontRidge: 0.008),
-              const LoftRing(y: 0.052, rx: 0.110, rzFront: 0.116, rzBack: 0.118, zOffset: 0.0, superellipse: 2.1),
-              const LoftRing(y: 0.098, rx: 0.096, rzFront: 0.100, rzBack: 0.108, zOffset: -0.008, superellipse: 2.0),
-              const LoftRing(y: 0.128, rx: 0.058, rzFront: 0.064, rzBack: 0.070, zOffset: -0.010, superellipse: 2.0),
+            const [
+              LoftRing(y: -0.102, rx: 0.030, rzFront: 0.056, rzBack: 0.040, zOffset: 0.036, superellipse: 1.95, frontRidge: 0.007),
+              LoftRing(y: -0.076, rx: 0.066, rzFront: 0.094, rzBack: 0.070, zOffset: 0.024, superellipse: 2.05, frontRidge: 0.011),
+              LoftRing(y: -0.038, rx: 0.095, rzFront: 0.112, rzBack: 0.095, zOffset: 0.014, superellipse: 2.0, frontRidge: 0.009),
+              LoftRing(y: 0.004, rx: 0.107, rzFront: 0.118, rzBack: 0.112, zOffset: 0.006, superellipse: 2.0, frontRidge: 0.008),
+              LoftRing(y: 0.052, rx: 0.110, rzFront: 0.116, rzBack: 0.118, zOffset: 0.0, superellipse: 2.0),
+              LoftRing(y: 0.098, rx: 0.096, rzFront: 0.100, rzBack: 0.108, zOffset: -0.008, superellipse: 2.0),
+              LoftRing(y: 0.128, rx: 0.056, rzFront: 0.062, rzBack: 0.068, zOffset: -0.010, superellipse: 2.0),
             ],
-            segments: 24,
+            segments: 30,
           ),
           faceSkinMat,
         ),
       ),
     );
 
-    // Subtle sculpted nose bridge contour (adds dramatic facial 3D depth under key light)
-    headNode.add(
-      Node(
-        mesh: Mesh(
-          SculptedGeometry.beveledPlate(
-            width: 0.022,
-            height: 0.044,
-            depth: 0.026,
-            topWidthScale: 0.65,
-            topDepthScale: 0.55,
-            bevel: 0.006,
-            superellipse: 2.0,
-          ),
-          faceSkinMat,
-        ),
-      )
-        ..position = vm.Vector3(0, -0.020, 0.124)
-        ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.18),
-    );
-
-    // Contoured swept armored helmet cranium & occipital shell
+    // Smooth aerodynamic helmet dome (no hardEdge ridge!)
     headNode.add(
       Node(
         mesh: Mesh(
           SculptedGeometry.loft(
-            [
-              const LoftRing(y: -0.045, rx: 0.118, rzFront: 0.048, rzBack: 0.128, zOffset: -0.036, superellipse: 2.6),
-              const LoftRing(y: 0.015, rx: 0.132, rzFront: 0.090, rzBack: 0.148, zOffset: -0.026, superellipse: 2.7),
-              const LoftRing(y: 0.062, rx: 0.136, rzFront: 0.132, rzBack: 0.152, zOffset: -0.010, superellipse: 2.8, frontRidge: 0.016, hardEdge: true),
-              const LoftRing(y: 0.110, rx: 0.124, rzFront: 0.122, rzBack: 0.144, zOffset: -0.014, superellipse: 2.5, frontRidge: 0.014, backRidge: 0.012),
-              const LoftRing(y: 0.148, rx: 0.092, rzFront: 0.095, rzBack: 0.115, zOffset: -0.018, superellipse: 2.3),
-              const LoftRing(y: 0.172, rx: 0.046, rzFront: 0.052, rzBack: 0.068, zOffset: -0.020, superellipse: 2.0),
+            const [
+              LoftRing(y: -0.048, rx: 0.116, rzFront: 0.046, rzBack: 0.126, zOffset: -0.036, superellipse: 2.15),
+              LoftRing(y: 0.015, rx: 0.132, rzFront: 0.090, rzBack: 0.148, zOffset: -0.025, superellipse: 2.15),
+              LoftRing(y: 0.064, rx: 0.135, rzFront: 0.130, rzBack: 0.152, zOffset: -0.010, superellipse: 2.15, frontRidge: 0.014),
+              LoftRing(y: 0.112, rx: 0.124, rzFront: 0.120, rzBack: 0.144, zOffset: -0.014, superellipse: 2.1, frontRidge: 0.012, backRidge: 0.010),
+              LoftRing(y: 0.148, rx: 0.090, rzFront: 0.094, rzBack: 0.114, zOffset: -0.018, superellipse: 2.05),
+              LoftRing(y: 0.172, rx: 0.044, rzFront: 0.050, rzBack: 0.066, zOffset: -0.020, superellipse: 2.0),
             ],
-            segments: 28,
+            segments: 32,
           ),
           primaryMat,
         ),
       ),
     );
 
-    // Curved aerodynamic brow visor peak + sculpted jawline cheek-guards
+    // Curved aerodynamic brow visor peak + smooth curved cheek guards
     headNode.add(
       Node(
         mesh: Mesh(
           SculptedGeometry.curvedBand(
-            radiusX: 0.136,
-            radiusZ: 0.138,
-            height: 0.046,
-            thickness: 0.020,
+            radiusX: 0.135,
+            radiusZ: 0.137,
+            height: 0.042,
+            thickness: 0.018,
             arcRadians: math.pi * 0.78,
             topRadiusScale: 0.94,
             yCurveBow: -0.018,
-            segments: 20,
+            segments: 24,
           ),
           primaryMat,
         ),
-      )..position = vm.Vector3(0, 0.056, 0.004),
+      )..position = vm.Vector3(0, 0.058, 0.004),
     );
+    // Smooth curved lower helmet cheek-guard collar framing the face cleanly
     for (final side in [-1.0, 1.0]) {
-      // Swept helmet cheek-guard armor framing the jawline
       headNode.add(
         Node(
           mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.032,
-              height: 0.105,
-              depth: 0.105,
-              topWidthScale: 0.85,
-              topDepthScale: 1.15,
-              bevel: 0.007,
-              superellipse: 3.0,
+            SculptedGeometry.curvedBand(
+              radiusX: 0.122,
+              radiusZ: 0.126,
+              height: 0.072,
+              thickness: 0.018,
+              arcRadians: math.pi * 0.28,
+              topRadiusScale: 1.06,
+              segments: 12,
             ),
             primaryMat,
           ),
         )
-          ..position = vm.Vector3(side * 0.108, -0.038, 0.038)
-          ..rotation = vm.Quaternion.euler(side * 0.34, 0.12, -side * 0.18),
+          ..position = vm.Vector3(0, -0.036, 0.004)
+          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), side * 0.96),
       );
 
-      // Machined layered ear-pods (stepped housing + titanium ring + glowing sensor)
+      // Smooth stepped ear-pods
       final earPod = Node(
         mesh: Mesh(
           SculptedGeometry.loft(
-            [
-              const LoftRing(y: -0.026, rx: 0.064, rz: 0.068, superellipse: 2.6),
-              const LoftRing(y: 0.006, rx: 0.058, rz: 0.062, superellipse: 2.6, hardEdge: true),
-              const LoftRing(y: 0.024, rx: 0.044, rz: 0.046, superellipse: 2.4),
+            const [
+              LoftRing(y: -0.024, rx: 0.062, rz: 0.066, superellipse: 2.1),
+              LoftRing(y: 0.006, rx: 0.056, rz: 0.060, superellipse: 2.1),
+              LoftRing(y: 0.024, rx: 0.042, rz: 0.044, superellipse: 2.0),
             ],
-            segments: 18,
+            segments: 22,
           ),
           secondaryMat,
         ),
       )
-        ..position = vm.Vector3(side * 0.136, 0.012, -0.012)
+        ..position = vm.Vector3(side * 0.134, 0.012, -0.012)
         ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -side * math.pi / 2);
       headNode.add(earPod);
 
       earPod.add(
         Node(
           mesh: Mesh(
-            TorusGeometry(radius: 0.036, tubeRadius: 0.007, radialSegments: 18, tubularSegments: 8),
+            TorusGeometry(radius: 0.035, tubeRadius: 0.0065, radialSegments: 20, tubularSegments: 8),
             titaniumJointMat,
           ),
         )..position = vm.Vector3(0, 0.022, 0),
       );
       earPod.add(
         Node(
-          mesh: Mesh(
-            SculptedGeometry.loft(
-              const [
-                LoftRing(y: -0.006, rx: 0.028, rz: 0.028),
-                LoftRing(y: 0.008, rx: 0.022, rz: 0.022),
-              ],
-              segments: 16,
-            ),
-            glowMat,
-          ),
-        )..position = vm.Vector3(0, 0.024, 0),
+          mesh: Mesh(SphereGeometry(radius: 0.024, segments: 14, rings: 10), glowMat),
+        )
+          ..position = vm.Vector3(0, 0.022, 0)
+          ..scale = vm.Vector3(1.0, 0.35, 1.0),
       );
     }
 
-    // Curved realistic smoked-glass optics & glowing eyes/visor
+    // Curved smoked-glass optics & eyes/visor
     if (profile.helmet == HelmetStyle.cyberVisor ||
         profile.helmet == HelmetStyle.samuraiCrest) {
-      // Sleek curved wraparound smoked-glass HUD visor
       headNode.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.curvedBand(
               radiusX: 0.124,
               radiusZ: 0.132,
-              height: 0.056,
+              height: 0.054,
               thickness: 0.014,
               arcRadians: math.pi * 0.72,
               yCurveBow: -0.010,
-              segments: 22,
+              segments: 24,
             ),
             smokedGlassMat,
           ),
         )..position = vm.Vector3(0, 0.012, 0.006),
       );
-      // Glowing holographic visor light-line tucked cleanly inside the glass arc
       headNode.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.curvedBand(
               radiusX: 0.126,
               radiusZ: 0.134,
-              height: 0.022,
+              height: 0.020,
               thickness: 0.008,
               arcRadians: math.pi * 0.62,
               yCurveBow: -0.008,
-              segments: 20,
+              segments: 22,
             ),
             glowMat,
           ),
         )..position = vm.Vector3(0, 0.012, 0.008),
       );
     } else {
-      // Dark recessed optical brow shadow + curved sculpted luminous eyes
       headNode.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.curvedBand(
               radiusX: 0.114,
               radiusZ: 0.122,
-              height: 0.040,
+              height: 0.038,
               thickness: 0.008,
               arcRadians: math.pi * 0.50,
               yCurveBow: -0.005,
-              segments: 16,
+              segments: 18,
             ),
             smokedGlassMat,
           ),
@@ -1158,63 +1033,42 @@ class NaviMeshBuilder {
       for (final side in [-1.0, 1.0]) {
         headNode.add(
           Node(
-            mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.044,
-                height: 0.026,
-                depth: 0.014,
-                topWidthScale: 1.12,
-                bevel: 0.005,
-                superellipse: 2.6,
-              ),
-              glowMat,
-            ),
+            mesh: Mesh(SphereGeometry(radius: 0.022, segments: 14, rings: 10), glowMat),
           )
-            ..position = vm.Vector3(side * 0.044, 0.014, 0.120)
-            ..rotation = vm.Quaternion.euler(side * 0.30, 0.0, -side * 0.10),
+            ..position = vm.Vector3(side * 0.044, 0.014, 0.118)
+            ..rotation = vm.Quaternion.euler(side * 0.28, 0.0, -side * 0.10)
+            ..scale = vm.Vector3(1.15, 0.62, 0.35),
         );
       }
     }
 
-    // Custom Sculpted Helmet Crests
+    // Custom Sculpted Helmet Crests (swept blades & smooth curves!)
     switch (profile.helmet) {
       case HelmetStyle.aeroFin:
-        // Swept aerodynamic central ridge + recessed forehead crystal emitter
         headNode.add(
           Node(
             mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.056,
-                height: 0.068,
-                depth: 0.25,
-                topWidthScale: 0.55,
-                topDepthScale: 0.85,
-                topZOffset: -0.02,
-                bevel: 0.010,
-                superellipse: 2.6,
+              SculptedGeometry.sweptBlade(
+                length: 0.22,
+                rootChord: 0.09,
+                tipChord: 0.03,
+                thickness: 0.044,
+                sweepZ: -0.14,
               ),
               secondaryMat,
             ),
-          )..position = vm.Vector3(0, 0.155, -0.012),
+          )
+            ..position = vm.Vector3(0, 0.132, 0.06)
+            ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -1.15),
         );
         headNode.add(
           Node(
-            mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.032,
-                height: 0.044,
-                depth: 0.028,
-                topWidthScale: 0.72,
-                bevel: 0.006,
-              ),
-              glowMat,
-            ),
+            mesh: Mesh(SphereGeometry(radius: 0.022, segments: 14, rings: 10), glowMat),
           )
-            ..position = vm.Vector3(0, 0.088, 0.128)
-            ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.24),
+            ..position = vm.Vector3(0, 0.088, 0.126)
+            ..scale = vm.Vector3(0.72, 1.05, 0.45),
         );
       case HelmetStyle.samuraiCrest:
-        // Sharp swept twin V-fin blades + forehead sensor jewel
         for (final side in [-1.0, 1.0]) {
           headNode.add(
             Node(
@@ -1222,7 +1076,7 @@ class NaviMeshBuilder {
                 SculptedGeometry.sweptBlade(
                   length: 0.22,
                   rootChord: 0.048,
-                  tipChord: 0.014,
+                  tipChord: 0.012,
                   thickness: 0.018,
                   sweepZ: -0.06,
                 ),
@@ -1234,21 +1088,10 @@ class NaviMeshBuilder {
           );
         }
         headNode.add(
-          Node(
-            mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.036,
-                height: 0.036,
-                depth: 0.026,
-                bevel: 0.008,
-                superellipse: 1.6,
-              ),
-              glowMat,
-            ),
-          )..position = vm.Vector3(0, 0.092, 0.130),
+          Node(mesh: Mesh(SphereGeometry(radius: 0.020, segments: 12, rings: 10), glowMat))
+            ..position = vm.Vector3(0, 0.092, 0.128),
         );
       case HelmetStyle.cyberVisor:
-        // Swept stealth sensor blade + contoured chin breather guard
         headNode.add(
           Node(
             mesh: Mesh(
@@ -1271,18 +1114,17 @@ class NaviMeshBuilder {
               SculptedGeometry.curvedBand(
                 radiusX: 0.108,
                 radiusZ: 0.118,
-                height: 0.048,
-                thickness: 0.016,
+                height: 0.046,
+                thickness: 0.015,
                 arcRadians: math.pi * 0.62,
                 topRadiusScale: 1.08,
-                segments: 16,
+                segments: 18,
               ),
               secondaryMat,
             ),
           )..position = vm.Vector3(0, -0.062, 0.018),
         );
       case HelmetStyle.valkyrieCrown:
-        // Swept glowing ear-plume blades + sculpted tiara crest
         for (final side in [-1.0, 1.0]) {
           headNode.add(
             Node(
@@ -1290,7 +1132,7 @@ class NaviMeshBuilder {
                 SculptedGeometry.sweptBlade(
                   length: 0.24,
                   rootChord: 0.082,
-                  tipChord: 0.018,
+                  tipChord: 0.016,
                   thickness: 0.018,
                   sweepZ: -0.09,
                 ),
@@ -1307,28 +1149,27 @@ class NaviMeshBuilder {
               SculptedGeometry.curvedBand(
                 radiusX: 0.132,
                 radiusZ: 0.138,
-                height: 0.038,
-                thickness: 0.014,
+                height: 0.036,
+                thickness: 0.013,
                 arcRadians: math.pi * 0.56,
                 yCurveBow: 0.018,
-                segments: 16,
+                segments: 18,
               ),
               accentCeramicMat,
             ),
           )..position = vm.Vector3(0, 0.098, 0.008),
         );
       case HelmetStyle.stealthHood:
-        // Faceted angular shadow-ops cowl + tactical lower face mask
         headNode.add(
           Node(
             mesh: Mesh(
               SculptedGeometry.loft(
                 const [
-                  LoftRing(y: 0.06, rx: 0.155, rzFront: 0.155, rzBack: 0.168, zOffset: -0.008, superellipse: 2.2, frontRidge: 0.025),
-                  LoftRing(y: 0.13, rx: 0.148, rzFront: 0.142, rzBack: 0.165, zOffset: -0.015, superellipse: 2.0, frontRidge: 0.022, hardEdge: true),
-                  LoftRing(y: 0.19, rx: 0.088, rzFront: 0.092, rzBack: 0.135, zOffset: -0.030, superellipse: 1.8),
+                  LoftRing(y: 0.055, rx: 0.152, rzFront: 0.150, rzBack: 0.165, zOffset: -0.008, superellipse: 2.0, frontRidge: 0.022),
+                  LoftRing(y: 0.130, rx: 0.142, rzFront: 0.138, rzBack: 0.162, zOffset: -0.015, superellipse: 1.95, frontRidge: 0.018),
+                  LoftRing(y: 0.188, rx: 0.082, rzFront: 0.088, rzBack: 0.130, zOffset: -0.030, superellipse: 1.9),
                 ],
-                segments: 14,
+                segments: 22,
               ),
               secondaryMat,
             ),
@@ -1340,12 +1181,12 @@ class NaviMeshBuilder {
               SculptedGeometry.curvedBand(
                 radiusX: 0.112,
                 radiusZ: 0.124,
-                height: 0.072,
-                thickness: 0.018,
+                height: 0.070,
+                thickness: 0.016,
                 arcRadians: math.pi * 0.68,
                 topRadiusScale: 1.06,
                 yCurveBow: 0.010,
-                segments: 16,
+                segments: 18,
               ),
               carbonUndersuitMat,
             ),
@@ -1354,116 +1195,71 @@ class NaviMeshBuilder {
     }
 
     // =========================================================================
-    // 3. SCULPTED SHOULDERS, ARMS, ARTICULATED HANDS & WEAPON RIGS
+    // 3. ORGANIC SHOULDERS, SCULPTED ARMS, HANDS & AERODYNAMIC WEAPON RIGS
     // =========================================================================
-    final shoulderX = 0.278 * torsoScaleX;
-    final pauldronScale = profile.chassis == ChassisStyle.aegis ? 1.24 : 1.0;
+    final shoulderX = 0.275 * torsoScaleX;
+    final pauldronScale = profile.chassis == ChassisStyle.aegis ? 1.22 : 1.0;
 
     Node buildPauldron(double side) {
       final pNode = Node(name: side < 0 ? 'left_pauldron' : 'right_pauldron');
-      // Sculpted curved deltoid armor shell (NOT a sphere!)
+      // Smooth teardrop curved deltoid shell (organic, zero boxy edges!)
       pNode.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.loft(
               [
-                LoftRing(y: -0.085 * pauldronScale, rx: 0.095 * pauldronScale, rzFront: 0.098 * pauldronScale, rzBack: 0.098 * pauldronScale, xOffset: side * 0.018, superellipse: 3.2),
-                LoftRing(y: -0.015 * pauldronScale, rx: 0.112 * pauldronScale, rzFront: 0.114 * pauldronScale, rzBack: 0.114 * pauldronScale, xOffset: side * 0.010, superellipse: 3.4, hardEdge: true),
-                LoftRing(y: 0.055 * pauldronScale, rx: 0.098 * pauldronScale, rzFront: 0.102 * pauldronScale, rzBack: 0.102 * pauldronScale, xOffset: -side * 0.008, superellipse: 2.8),
-                LoftRing(y: 0.095 * pauldronScale, rx: 0.056 * pauldronScale, rzFront: 0.062 * pauldronScale, rzBack: 0.062 * pauldronScale, xOffset: -side * 0.022, superellipse: 2.4),
+                LoftRing(y: -0.088 * pauldronScale, rx: 0.090 * pauldronScale, rzFront: 0.094 * pauldronScale, rzBack: 0.094 * pauldronScale, xOffset: side * 0.016, superellipse: 2.15),
+                LoftRing(y: -0.020 * pauldronScale, rx: 0.110 * pauldronScale, rzFront: 0.112 * pauldronScale, rzBack: 0.112 * pauldronScale, xOffset: side * 0.010, superellipse: 2.2),
+                LoftRing(y: 0.048 * pauldronScale, rx: 0.098 * pauldronScale, rzFront: 0.100 * pauldronScale, rzBack: 0.100 * pauldronScale, xOffset: -side * 0.008, superellipse: 2.1),
+                LoftRing(y: 0.094 * pauldronScale, rx: 0.054 * pauldronScale, rzFront: 0.060 * pauldronScale, rzBack: 0.060 * pauldronScale, xOffset: -side * 0.022, superellipse: 2.0),
               ],
-              segments: 20,
+              segments: 26,
             ),
             primaryMat,
           ),
-        )..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -side * 0.20),
+        )..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -side * 0.22),
       );
-      // Machined upper pauldron trim ridge
+      // Curved trim rim along shoulder edge
       pNode.add(
         Node(
           mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.042 * pauldronScale,
-              height: 0.028 * pauldronScale,
-              depth: 0.165 * pauldronScale,
-              bevel: 0.006,
-            ),
+            TorusGeometry(radius: 0.096 * pauldronScale, tubeRadius: 0.012 * pauldronScale, radialSegments: 22, tubularSegments: 8),
             secondaryMat,
           ),
         )
-          ..position = vm.Vector3(side * 0.022 * pauldronScale, 0.072 * pauldronScale, 0)
-          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -side * 0.25),
+          ..position = vm.Vector3(side * 0.014 * pauldronScale, -0.065 * pauldronScale, 0)
+          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -side * 0.22),
       );
       return pNode;
     }
 
     void attachSculptedUpperArm(Node armPivot, double side) {
       armPivot.add(buildPauldron(side));
-      // Anatomical contoured bicep/tricep undersuit
+      // Smooth anatomical bicep/tricep contour
       armPivot.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.loft(
               const [
-                LoftRing(y: -0.27, rx: 0.054, rzFront: 0.056, rzBack: 0.056, superellipse: 2.2),
-                LoftRing(y: -0.19, rx: 0.064, rzFront: 0.072, rzBack: 0.066, zOffset: 0.004, superellipse: 2.1),
-                LoftRing(y: -0.10, rx: 0.068, rzFront: 0.076, rzBack: 0.070, zOffset: 0.003, superellipse: 2.2),
-                LoftRing(y: -0.02, rx: 0.064, rzFront: 0.066, rzBack: 0.066, superellipse: 2.2),
+                LoftRing(y: -0.275, rx: 0.052, rzFront: 0.054, rzBack: 0.054, superellipse: 2.0),
+                LoftRing(y: -0.195, rx: 0.064, rzFront: 0.072, rzBack: 0.066, zOffset: 0.004, superellipse: 2.0),
+                LoftRing(y: -0.105, rx: 0.068, rzFront: 0.076, rzBack: 0.070, zOffset: 0.003, superellipse: 2.05),
+                LoftRing(y: -0.020, rx: 0.064, rzFront: 0.066, rzBack: 0.066, superellipse: 2.05),
               ],
-              segments: 20,
+              segments: 24,
             ),
             carbonUndersuitMat,
           ),
         ),
       );
-      // Outer sculpted bicep armor guard plate
+      // Smooth rounded elbow ball-joint + curved rear elbow cap
       armPivot.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.036,
-              height: 0.145,
-              depth: 0.095,
-              topWidthScale: 1.12,
-              bevel: 0.008,
-            ),
-            secondaryMat,
-          ),
-        )..position = vm.Vector3(side * 0.052, -0.145, 0.0),
-      );
-      // Machined mechanical elbow joint + rear elbow guard
-      armPivot.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.loft(
-              const [
-                LoftRing(y: -0.038, rx: 0.044, rz: 0.044),
-                LoftRing(y: 0.038, rx: 0.044, rz: 0.044),
-              ],
-              segments: 16,
-            ),
-            titaniumJointMat,
-          ),
-        )
-          ..position = vm.Vector3(0, -0.275, 0)
-          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), math.pi / 2),
-      );
-      armPivot.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.068,
-              height: 0.062,
-              depth: 0.036,
-              bevel: 0.008,
-            ),
-            primaryMat,
-          ),
-        )..position = vm.Vector3(0, -0.275, -0.052),
+        Node(mesh: Mesh(SphereGeometry(radius: 0.052, segments: 16, rings: 12), titaniumJointMat))
+          ..position = vm.Vector3(0, -0.275, 0),
       );
     }
 
-    // ---- LEFT ARM (Off-hand with articulated elbow, sculpted vambrace & hand) ----
+    // ---- LEFT ARM ----
     final leftArmPivot = Node(name: 'left_arm')..position = vm.Vector3(-shoulderX, 0.40, 0);
     torsoPivot.add(leftArmPivot);
     attachSculptedUpperArm(leftArmPivot, -1.0);
@@ -1471,124 +1267,85 @@ class NaviMeshBuilder {
     final leftElbowPivot = Node(name: 'left_elbow')..position = vm.Vector3(0, -0.275, 0);
     leftArmPivot.add(leftElbowPivot);
 
-    // Sculpted tapered forearm gauntlet
+    // Smooth aerodynamic tapered forearm vambrace (organic superellipse: 2.15!)
     leftElbowPivot.add(
       Node(
         mesh: Mesh(
           SculptedGeometry.loft(
             const [
-              LoftRing(y: -0.260, rx: 0.062, rzFront: 0.064, rzBack: 0.068, superellipse: 3.0, hardEdge: true),
-              LoftRing(y: -0.185, rx: 0.076, rzFront: 0.080, rzBack: 0.086, superellipse: 3.1, backRidge: 0.016),
-              LoftRing(y: -0.080, rx: 0.078, rzFront: 0.082, rzBack: 0.088, superellipse: 3.0, backRidge: 0.018),
-              LoftRing(y: -0.020, rx: 0.062, rzFront: 0.066, rzBack: 0.070, superellipse: 2.6),
+              LoftRing(y: -0.262, rx: 0.056, rzFront: 0.058, rzBack: 0.060, superellipse: 2.1),
+              LoftRing(y: -0.190, rx: 0.072, rzFront: 0.076, rzBack: 0.082, superellipse: 2.15, backRidge: 0.014),
+              LoftRing(y: -0.085, rx: 0.076, rzFront: 0.080, rzBack: 0.086, superellipse: 2.15, backRidge: 0.016),
+              LoftRing(y: -0.015, rx: 0.058, rzFront: 0.062, rzBack: 0.066, superellipse: 2.05),
             ],
-            segments: 20,
+            segments: 26,
           ),
           primaryMat,
         ),
       ),
     );
-    // Glowing wrist data-link band on forearm
+    // Flush glowing wrist ring
     leftElbowPivot.add(
       Node(
         mesh: Mesh(
-          SculptedGeometry.beveledPlate(
-            width: 0.022,
-            height: 0.095,
-            depth: 0.026,
-            bevel: 0.004,
-          ),
+          TorusGeometry(radius: 0.062, tubeRadius: 0.009, radialSegments: 20, tubularSegments: 8),
           glowMat,
         ),
-      )..position = vm.Vector3(-0.076, -0.145, 0.015),
+      )..position = vm.Vector3(0, -0.235, 0),
     );
 
     if (profile.weapon == WeaponStyle.twinGauntlets) {
-      // Heavy armored power-fist gauntlet on left hand
+      // Smooth contoured power-fist gauntlet
       leftElbowPivot.add(
         Node(
           mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.145,
-              height: 0.155,
-              depth: 0.155,
-              topWidthScale: 0.88,
-              bevel: 0.016,
-              frontCurve: 0.016,
-              superellipse: 3.4,
+            SculptedGeometry.loft(
+              const [
+                LoftRing(y: -0.385, rx: 0.072, rzFront: 0.080, rzBack: 0.076, superellipse: 2.3),
+                LoftRing(y: -0.320, rx: 0.086, rzFront: 0.094, rzBack: 0.088, superellipse: 2.35, frontRidge: 0.014),
+                LoftRing(y: -0.250, rx: 0.070, rzFront: 0.074, rzBack: 0.072, superellipse: 2.15),
+              ],
+              segments: 22,
             ),
             secondaryMat,
           ),
-        )..position = vm.Vector3(0, -0.315, 0.012),
+        ),
       );
       leftElbowPivot.add(
         Node(
           mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.154,
-              height: 0.042,
-              depth: 0.162,
-              bevel: 0.008,
-            ),
+            TorusGeometry(radius: 0.086, tubeRadius: 0.014, radialSegments: 20, tubularSegments: 8),
             glowMat,
           ),
-        )..position = vm.Vector3(0, -0.350, 0.015),
+        )..position = vm.Vector3(0, -0.340, 0.008),
       );
     } else {
-      // Sculpted armored hand (palm + knuckle plate + curled fingers + thumb)
-      final leftHand = Node(name: 'left_hand')..position = vm.Vector3(0, -0.300, 0.005);
+      // Smooth ergonomic sculpted fist/hand (curved palm + organic curled fingers)
+      final leftHand = Node(name: 'left_hand')..position = vm.Vector3(0, -0.295, 0.004);
       leftElbowPivot.add(leftHand);
       leftHand.add(
         Node(
           mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.066,
-              height: 0.088,
-              depth: 0.078,
-              topWidthScale: 0.88,
-              bevel: 0.010,
-              superellipse: 2.8,
+            SculptedGeometry.loft(
+              const [
+                LoftRing(y: -0.075, rx: 0.036, rzFront: 0.044, rzBack: 0.038, zOffset: 0.008, superellipse: 2.1),
+                LoftRing(y: -0.025, rx: 0.044, rzFront: 0.050, rzBack: 0.046, superellipse: 2.15),
+                LoftRing(y: 0.032, rx: 0.040, rzFront: 0.044, rzBack: 0.044, superellipse: 2.05),
+              ],
+              segments: 20,
             ),
             secondaryMat,
           ),
         ),
       );
-      // Curled articulated fingers
       leftHand.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.056,
-              height: 0.058,
-              depth: 0.062,
-              bevel: 0.009,
-              superellipse: 2.6,
-            ),
-            carbonUndersuitMat,
-          ),
-        )
-          ..position = vm.Vector3(0.012, -0.055, 0.012)
-          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), 0.22),
-      );
-      // Armored thumb
-      leftHand.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.028,
-              height: 0.054,
-              depth: 0.032,
-              bevel: 0.006,
-            ),
-            titaniumJointMat,
-          ),
-        )
-          ..position = vm.Vector3(0.036, -0.018, 0.042)
-          ..rotation = vm.Quaternion.euler(0.25, -0.35, 0.25),
+        Node(mesh: Mesh(SphereGeometry(radius: 0.022, segments: 12, rings: 10), titaniumJointMat))
+          ..position = vm.Vector3(0.032, -0.015, 0.034)
+          ..scale = vm.Vector3(0.7, 1.35, 0.8),
       );
     }
 
-    // ---- RIGHT ARM (Primary Weapon Arm with articulated elbow!) ----
+    // ---- RIGHT ARM (Primary Weapon Arm!) ----
     final rightArmPivot = Node(name: 'right_arm')..position = vm.Vector3(shoulderX, 0.40, 0);
     torsoPivot.add(rightArmPivot);
     attachSculptedUpperArm(rightArmPivot, 1.0);
@@ -1601,98 +1358,68 @@ class NaviMeshBuilder {
 
     switch (profile.weapon) {
       case WeaponStyle.plasmaBuster:
-        // Sculpted ergonomic Mega Buster shroud (tapered, ribbed, beveled—NOT a plain cylinder!)
+        // Sleek aerodynamic contoured Mega Buster (smooth curves, no blocky slabs!)
         weaponNode.add(
           Node(
             mesh: Mesh(
               SculptedGeometry.loft(
                 const [
-                  LoftRing(y: -0.365, rx: 0.082, rzFront: 0.085, rzBack: 0.085, superellipse: 3.4, hardEdge: true),
-                  LoftRing(y: -0.335, rx: 0.098, rzFront: 0.102, rzBack: 0.102, superellipse: 3.2, frontRidge: 0.012),
-                  LoftRing(y: -0.200, rx: 0.118, rzFront: 0.124, rzBack: 0.120, superellipse: 3.0, frontRidge: 0.016, backRidge: 0.012),
-                  LoftRing(y: -0.075, rx: 0.112, rzFront: 0.118, rzBack: 0.114, superellipse: 3.0, frontRidge: 0.014, hardEdge: true),
-                  LoftRing(y: -0.005, rx: 0.076, rzFront: 0.080, rzBack: 0.080, superellipse: 2.6),
+                  LoftRing(y: -0.360, rx: 0.078, rzFront: 0.080, rzBack: 0.080, superellipse: 2.2),
+                  LoftRing(y: -0.325, rx: 0.096, rzFront: 0.100, rzBack: 0.100, superellipse: 2.15, frontRidge: 0.010),
+                  LoftRing(y: -0.195, rx: 0.116, rzFront: 0.122, rzBack: 0.118, superellipse: 2.15, frontRidge: 0.014, backRidge: 0.010),
+                  LoftRing(y: -0.075, rx: 0.106, rzFront: 0.112, rzBack: 0.108, superellipse: 2.15),
+                  LoftRing(y: 0.0, rx: 0.068, rzFront: 0.072, rzBack: 0.072, superellipse: 2.05),
                 ],
-                segments: 22,
+                segments: 28,
               ),
               primaryMat,
             ),
           ),
         );
-        // Sculpted side cooling vents & dorsal fin on cannon
-        for (final side in [-1.0, 1.0]) {
-          weaponNode.add(
-            Node(
-              mesh: Mesh(
-                SculptedGeometry.beveledPlate(
-                  width: 0.026,
-                  height: 0.21,
-                  depth: 0.068,
-                  topDepthScale: 0.78,
-                  bevel: 0.006,
-                ),
-                secondaryMat,
-              ),
-            )..position = vm.Vector3(side * 0.112, -0.175, 0.0),
-          );
-        }
-        // Machined titanium muzzle collar + glowing plasma emitter bore
         weaponNode.add(
           Node(
             mesh: Mesh(
-              TorusGeometry(radius: 0.084, tubeRadius: 0.016, radialSegments: 22, tubularSegments: 10),
-              titaniumJointMat,
+              TorusGeometry(radius: 0.116, tubeRadius: 0.012, radialSegments: 24, tubularSegments: 8),
+              secondaryMat,
             ),
-          )..position = vm.Vector3(0, -0.368, 0),
+          )..position = vm.Vector3(0, -0.190, 0),
         );
         weaponNode.add(
           Node(
-            mesh: Mesh(SphereGeometry(radius: 0.058, segments: 16, rings: 12), glowMat),
-          )..position = vm.Vector3(0, -0.365, 0),
+            mesh: Mesh(
+              TorusGeometry(radius: 0.082, tubeRadius: 0.014, radialSegments: 24, tubularSegments: 10),
+              titaniumJointMat,
+            ),
+          )..position = vm.Vector3(0, -0.362, 0),
+        );
+        weaponNode.add(
+          Node(mesh: Mesh(SphereGeometry(radius: 0.056, segments: 18, rings: 12), glowMat))
+            ..position = vm.Vector3(0, -0.358, 0),
         );
       case WeaponStyle.beamBlade:
-        // Contoured emitter vambrace + angled claws + sharp diamond-foil plasma saber!
         weaponNode.add(
           Node(
             mesh: Mesh(
               SculptedGeometry.loft(
                 const [
-                  LoftRing(y: -0.24, rx: 0.068, rzFront: 0.076, rzBack: 0.074, superellipse: 3.2, hardEdge: true),
-                  LoftRing(y: -0.12, rx: 0.082, rzFront: 0.090, rzBack: 0.086, superellipse: 3.1, frontRidge: 0.014),
-                  LoftRing(y: 0.0, rx: 0.066, rzFront: 0.070, rzBack: 0.070, superellipse: 2.6),
+                  LoftRing(y: -0.24, rx: 0.066, rzFront: 0.074, rzBack: 0.072, superellipse: 2.15),
+                  LoftRing(y: -0.12, rx: 0.080, rzFront: 0.088, rzBack: 0.084, superellipse: 2.15, frontRidge: 0.012),
+                  LoftRing(y: 0.0, rx: 0.062, rzFront: 0.066, rzBack: 0.066, superellipse: 2.05),
                 ],
-                segments: 20,
+                segments: 24,
               ),
               secondaryMat,
             ),
           ),
         );
-        // Emitter guard claws
-        for (final side in [-1.0, 1.0]) {
-          weaponNode.add(
-            Node(
-              mesh: Mesh(
-                SculptedGeometry.beveledPlate(
-                  width: 0.022,
-                  height: 0.10,
-                  depth: 0.048,
-                  topDepthScale: 0.65,
-                  bevel: 0.005,
-                ),
-                titaniumJointMat,
-              ),
-            )..position = vm.Vector3(side * 0.052, -0.255, 0.032),
-          );
-        }
-        // Razor-sharp diamond-cross-section tapered energy blade
         weaponNode.add(
           Node(
             mesh: Mesh(
               SculptedGeometry.sweptBlade(
                 length: 0.64,
                 rootChord: 0.115,
-                tipChord: 0.024,
-                thickness: 0.028,
+                tipChord: 0.022,
+                thickness: 0.026,
                 sweepZ: 0.05,
               ),
               glowMat,
@@ -1702,17 +1429,17 @@ class NaviMeshBuilder {
             ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi),
         );
       case WeaponStyle.twinGauntlets:
-        // Sculpted reinforced forearm + heavy armored power-fist
         weaponNode.add(
           Node(
             mesh: Mesh(
               SculptedGeometry.loft(
                 const [
-                  LoftRing(y: -0.23, rx: 0.072, rzFront: 0.076, rzBack: 0.078, superellipse: 3.2),
-                  LoftRing(y: -0.11, rx: 0.084, rzFront: 0.088, rzBack: 0.090, superellipse: 3.1, backRidge: 0.016),
-                  LoftRing(y: 0.0, rx: 0.066, rzFront: 0.070, rzBack: 0.070, superellipse: 2.6),
+                  LoftRing(y: -0.360, rx: 0.072, rzFront: 0.080, rzBack: 0.076, superellipse: 2.3),
+                  LoftRing(y: -0.295, rx: 0.086, rzFront: 0.094, rzBack: 0.088, superellipse: 2.35, frontRidge: 0.014),
+                  LoftRing(y: -0.140, rx: 0.082, rzFront: 0.086, rzBack: 0.088, superellipse: 2.15),
+                  LoftRing(y: 0.0, rx: 0.062, rzFront: 0.066, rzBack: 0.066, superellipse: 2.05),
                 ],
-                segments: 20,
+                segments: 24,
               ),
               primaryMat,
             ),
@@ -1721,100 +1448,66 @@ class NaviMeshBuilder {
         weaponNode.add(
           Node(
             mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.145,
-                height: 0.155,
-                depth: 0.155,
-                topWidthScale: 0.88,
-                bevel: 0.016,
-                frontCurve: 0.016,
-                superellipse: 3.4,
-              ),
-              secondaryMat,
-            ),
-          )..position = vm.Vector3(0, -0.29, 0.012),
-        );
-        weaponNode.add(
-          Node(
-            mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.154,
-                height: 0.042,
-                depth: 0.162,
-                bevel: 0.008,
-              ),
+              TorusGeometry(radius: 0.086, tubeRadius: 0.014, radialSegments: 22, tubularSegments: 8),
               glowMat,
             ),
-          )..position = vm.Vector3(0, -0.325, 0.015),
+          )..position = vm.Vector3(0, -0.315, 0.008),
         );
       case WeaponStyle.railCannon:
-        // Sculpted electromagnetic sniper receiver + twin chamfered accelerator rails
         weaponNode.add(
           Node(
             mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.145,
-                height: 0.25,
-                depth: 0.155,
-                topWidthScale: 0.86,
-                bevel: 0.014,
-                frontCurve: 0.012,
-                superellipse: 3.4,
+              SculptedGeometry.loft(
+                const [
+                  LoftRing(y: -0.24, rx: 0.074, rzFront: 0.084, rzBack: 0.080, superellipse: 2.3),
+                  LoftRing(y: -0.11, rx: 0.086, rzFront: 0.096, rzBack: 0.090, superellipse: 2.3),
+                  LoftRing(y: 0.0, rx: 0.064, rzFront: 0.068, rzBack: 0.068, superellipse: 2.1),
+                ],
+                segments: 22,
               ),
               secondaryMat,
             ),
-          )..position = vm.Vector3(0, -0.125, 0.01),
+          ),
         );
         for (final side in [-1.0, 1.0]) {
           weaponNode.add(
             Node(
               mesh: Mesh(
-                SculptedGeometry.beveledPlate(
-                  width: 0.036,
-                  height: 0.46,
-                  depth: 0.062,
-                  topDepthScale: 0.72,
-                  bevel: 0.006,
+                SculptedGeometry.sweptBlade(
+                  length: 0.46,
+                  rootChord: 0.064,
+                  tipChord: 0.032,
+                  thickness: 0.032,
                 ),
                 primaryMat,
               ),
-            )..position = vm.Vector3(side * 0.052, -0.37, 0.022),
+            )
+              ..position = vm.Vector3(side * 0.050, -0.16, 0.02)
+              ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi),
           );
         }
-        // Machined electromagnetic accelerator coil collars
         for (var i = 0; i < 3; i++) {
           weaponNode.add(
             Node(
               mesh: Mesh(
-                SculptedGeometry.beveledPlate(
-                  width: 0.132,
-                  height: 0.026,
-                  depth: 0.072,
-                  bevel: 0.005,
-                ),
+                TorusGeometry(radius: 0.064, tubeRadius: 0.010, radialSegments: 20, tubularSegments: 8),
                 titaniumJointMat,
               ),
-            )..position = vm.Vector3(0, -0.24 - i * 0.11, 0.022),
+            )..position = vm.Vector3(0, -0.24 - i * 0.11, 0.02),
           );
         }
-        // Central glowing plasma acceleration rail
         weaponNode.add(
           Node(
             mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.028,
-                height: 0.43,
-                depth: 0.028,
-                bevel: 0.005,
-              ),
+              CylinderGeometry(bottomRadius: 0.016, topRadius: 0.016, height: 0.42, radialSegments: 14),
               glowMat,
             ),
-          )..position = vm.Vector3(0, -0.365, 0.022),
+          )..position = vm.Vector3(0, -0.37, 0.02),
         );
     }
 
     // =========================================================================
-    // 4. SCULPTED BACK MODULE
+    // 4. AERODYNAMIC BACK MODULE
     // =========================================================================
     final backModuleNode = Node(
       name: switch (profile.backModule) {
@@ -1822,94 +1515,63 @@ class NaviMeshBuilder {
         BackModuleStyle.holoWings => 'back_wings',
         _ => 'back_module',
       },
-    )..position = vm.Vector3(0, 0.34, -0.165 * chestDepthScale);
+    )..position = vm.Vector3(0, 0.34, -0.155 * chestDepthScale);
     torsoPivot.add(backModuleNode);
 
     switch (profile.backModule) {
       case BackModuleStyle.none:
-        // Sleek sculpted dorsal power pack with recessed titanium vents
         backModuleNode.add(
           Node(
             mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.19,
-                height: 0.22,
-                depth: 0.075,
-                topWidthScale: 1.15,
-                topDepthScale: 0.78,
-                bevel: 0.012,
-                superellipse: 3.2,
+              SculptedGeometry.loft(
+                const [
+                  LoftRing(y: -0.10, rx: 0.075, rzFront: 0.025, rzBack: 0.042, superellipse: 2.1),
+                  LoftRing(y: 0.02, rx: 0.095, rzFront: 0.030, rzBack: 0.052, superellipse: 2.15),
+                  LoftRing(y: 0.11, rx: 0.068, rzFront: 0.020, rzBack: 0.034, superellipse: 2.0),
+                ],
+                segments: 20,
               ),
               secondaryMat,
             ),
           ),
         );
-        backModuleNode.add(
-          Node(
-            mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.052,
-                height: 0.12,
-                depth: 0.024,
-                bevel: 0.005,
-              ),
-              titaniumJointMat,
-            ),
-          )..position = vm.Vector3(0, 0.01, -0.036),
-        );
       case BackModuleStyle.jetThrusters:
-        // Sculpted twin aerodynamic thruster nacelles + vectored nozzles
-        backModuleNode.add(
-          Node(
-            mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.22,
-                height: 0.14,
-                depth: 0.065,
-                bevel: 0.010,
-              ),
-              titaniumJointMat,
-            ),
-          ),
-        );
         for (final side in [-1.0, 1.0]) {
           final pod = Node(
             mesh: Mesh(
               SculptedGeometry.loft(
                 const [
-                  LoftRing(y: -0.17, rx: 0.068, rzFront: 0.072, rzBack: 0.072, superellipse: 3.0, hardEdge: true),
-                  LoftRing(y: -0.11, rx: 0.082, rzFront: 0.090, rzBack: 0.088, superellipse: 3.2),
-                  LoftRing(y: 0.06, rx: 0.072, rzFront: 0.082, rzBack: 0.078, superellipse: 3.0, backRidge: 0.016),
-                  LoftRing(y: 0.17, rx: 0.044, rzFront: 0.052, rzBack: 0.052, zOffset: 0.012, superellipse: 2.4),
+                  LoftRing(y: -0.17, rx: 0.066, rzFront: 0.070, rzBack: 0.070, superellipse: 2.1),
+                  LoftRing(y: -0.10, rx: 0.080, rzFront: 0.088, rzBack: 0.086, superellipse: 2.15),
+                  LoftRing(y: 0.06, rx: 0.070, rzFront: 0.080, rzBack: 0.076, superellipse: 2.1, backRidge: 0.014),
+                  LoftRing(y: 0.17, rx: 0.040, rzFront: 0.048, rzBack: 0.048, zOffset: 0.012, superellipse: 2.0),
                 ],
-                segments: 18,
+                segments: 22,
               ),
               secondaryMat,
             ),
           )
-            ..position = vm.Vector3(side * 0.155, 0.04, -0.055)
+            ..position = vm.Vector3(side * 0.148, 0.04, -0.055)
             ..rotation = vm.Quaternion.euler(0, 0.22, -side * 0.16);
           backModuleNode.add(pod);
-
-          // Stabilizer fin on each thruster pod
           pod.add(
             Node(
               mesh: Mesh(
                 SculptedGeometry.sweptBlade(
                   length: 0.16,
                   rootChord: 0.075,
-                  tipChord: 0.020,
+                  tipChord: 0.018,
                   thickness: 0.016,
                   sweepZ: -0.05,
                 ),
                 primaryMat,
               ),
             )
-              ..position = vm.Vector3(side * 0.068, 0.04, -0.02)
+              ..position = vm.Vector3(side * 0.064, 0.04, -0.02)
               ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -side * 1.15),
           );
           pod.add(
-            Node(mesh: Mesh(SphereGeometry(radius: 0.048, segments: 14, rings: 10), glowMat))
+            Node(mesh: Mesh(SphereGeometry(radius: 0.046, segments: 14, rings: 10), glowMat))
               ..position = vm.Vector3(0, -0.17, 0),
           );
         }
@@ -1921,53 +1583,37 @@ class NaviMeshBuilder {
           ..metallicFactor = 0.0
           ..roughnessFactor = 0.18;
         glowMaterials.add(wingMat);
-        // Sculpted wing pylon core
-        backModuleNode.add(
-          Node(
-            mesh: Mesh(
-              SculptedGeometry.beveledPlate(
-                width: 0.18,
-                height: 0.16,
-                depth: 0.075,
-                bevel: 0.010,
-              ),
-              titaniumJointMat,
-            ),
-          ),
-        );
         for (final side in [-1.0, 1.0]) {
-          // Swept upper primary wing foil
           backModuleNode.add(
             Node(
               mesh: Mesh(
                 SculptedGeometry.sweptBlade(
                   length: 0.62,
                   rootChord: 0.17,
-                  tipChord: 0.032,
-                  thickness: 0.024,
+                  tipChord: 0.030,
+                  thickness: 0.022,
                   sweepZ: -0.14,
                 ),
                 wingMat,
               ),
             )
-              ..position = vm.Vector3(side * 0.09, 0.06, -0.03)
+              ..position = vm.Vector3(side * 0.08, 0.06, -0.03)
               ..rotation = vm.Quaternion.euler(side * 0.24, -0.12, -side * 1.18),
           );
-          // Swept lower secondary wing feather
           backModuleNode.add(
             Node(
               mesh: Mesh(
                 SculptedGeometry.sweptBlade(
                   length: 0.42,
                   rootChord: 0.12,
-                  tipChord: 0.022,
-                  thickness: 0.020,
+                  tipChord: 0.020,
+                  thickness: 0.018,
                   sweepZ: -0.10,
                 ),
                 wingMat,
               ),
             )
-              ..position = vm.Vector3(side * 0.08, -0.04, -0.03)
+              ..position = vm.Vector3(side * 0.07, -0.04, -0.03)
               ..rotation = vm.Quaternion.euler(side * 0.18, -0.08, -side * 1.48),
           );
         }
@@ -1997,7 +1643,6 @@ class NaviMeshBuilder {
           );
         }
       case BackModuleStyle.shieldCape:
-        // Curved multi-panel armored mantle draping cleanly behind the shoulders
         backModuleNode.add(
           Node(
             mesh: Mesh(
@@ -2005,11 +1650,11 @@ class NaviMeshBuilder {
                 radiusX: 0.34,
                 radiusZ: 0.16,
                 height: 0.76,
-                thickness: 0.028,
+                thickness: 0.026,
                 arcRadians: math.pi * 0.72,
                 topRadiusScale: 0.72,
                 yCurveBow: -0.04,
-                segments: 18,
+                segments: 22,
               ),
               secondaryMat,
             ),
@@ -2023,10 +1668,10 @@ class NaviMeshBuilder {
               SculptedGeometry.curvedBand(
                 radiusX: 0.345,
                 radiusZ: 0.165,
-                height: 0.042,
-                thickness: 0.016,
+                height: 0.038,
+                thickness: 0.014,
                 arcRadians: math.pi * 0.68,
-                segments: 18,
+                segments: 22,
               ),
               glowMat,
             ),
@@ -2037,188 +1682,119 @@ class NaviMeshBuilder {
     }
 
     // =========================================================================
-    // 5. SCULPTED ANATOMICAL LEGS, ARTICULATED KNEES & ERGONOMIC COMBAT BOOTS
+    // 5. SLEEK ORGANIC LEGS, SMOOTH KNEE CAPS & AERODYNAMIC BOOTS
     // =========================================================================
     ({Node hip, Node knee}) buildLeg(String name, double side) {
-      final hip = Node(name: name)..position = vm.Vector3(side * 0.118, 0.80, 0);
+      final hip = Node(name: name)..position = vm.Vector3(side * 0.116, 0.80, 0);
 
-      // Sculpted muscular thigh (fuller upper quadriceps & hamstring tapering cleanly to knee)
+      // Smooth muscular thigh (organic contour — zero rectangular paddle plates!)
       hip.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.loft(
               const [
-                LoftRing(y: -0.355, rx: 0.064, rzFront: 0.068, rzBack: 0.066, superellipse: 2.3),
-                LoftRing(y: -0.240, rx: 0.078, rzFront: 0.088, rzBack: 0.082, zOffset: 0.006, superellipse: 2.2),
-                LoftRing(y: -0.110, rx: 0.092, rzFront: 0.102, rzBack: 0.094, zOffset: 0.005, superellipse: 2.2),
-                LoftRing(y: 0.0, rx: 0.086, rzFront: 0.088, rzBack: 0.086, superellipse: 2.2),
+                LoftRing(y: -0.360, rx: 0.062, rzFront: 0.066, rzBack: 0.064, superellipse: 2.05),
+                LoftRing(y: -0.240, rx: 0.078, rzFront: 0.088, rzBack: 0.080, zOffset: 0.006, superellipse: 2.0),
+                LoftRing(y: -0.110, rx: 0.094, rzFront: 0.104, rzBack: 0.092, zOffset: 0.005, superellipse: 2.05),
+                LoftRing(y: 0.0, rx: 0.088, rzFront: 0.090, rzBack: 0.088, superellipse: 2.05),
               ],
-              segments: 22,
+              segments: 26,
             ),
             carbonUndersuitMat,
           ),
         ),
       );
 
-      // Sculpted armored thigh plate curving over the outer/front quad
+      // Sleek curved outer thigh armor wrap hugging the quad seamlessly!
       hip.add(
         Node(
           mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.095,
-              height: 0.24,
-              depth: 0.115,
-              topWidthScale: 1.18,
-              topDepthScale: 1.12,
-              bevel: 0.012,
-              frontCurve: 0.014,
-              superellipse: 3.0,
+            SculptedGeometry.curvedBand(
+              radiusX: 0.095,
+              radiusZ: 0.102,
+              height: 0.22,
+              thickness: 0.016,
+              arcRadians: math.pi * 0.72,
+              topRadiusScale: 1.12,
+              yCurveBow: 0.016,
+              segments: 16,
             ),
             primaryMat,
           ),
         )
-          ..position = vm.Vector3(side * 0.032, -0.165, 0.032)
-          ..rotation = vm.Quaternion.euler(side * 0.35, 0.04, side * 0.06),
+          ..position = vm.Vector3(0, -0.165, 0.004)
+          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), side * 0.55),
       );
 
-      // Articulated mechanical knee joint + sculpted angular knee guard
+      // Smooth rounded titanium knee joint + sculpted curved patella armor dome
+      hip.add(
+        Node(mesh: Mesh(SphereGeometry(radius: 0.062, segments: 18, rings: 12), titaniumJointMat))
+          ..position = vm.Vector3(0, -0.365, 0.0),
+      );
       hip.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.loft(
               const [
-                LoftRing(y: -0.052, rx: 0.050, rz: 0.050),
-                LoftRing(y: 0.052, rx: 0.050, rz: 0.050),
+                LoftRing(y: -0.056, rx: 0.036, rzFront: 0.042, rzBack: 0.020, superellipse: 1.9),
+                LoftRing(y: 0.0, rx: 0.052, rzFront: 0.056, rzBack: 0.022, superellipse: 2.0, frontRidge: 0.014),
+                LoftRing(y: 0.056, rx: 0.038, rzFront: 0.040, rzBack: 0.020, superellipse: 1.9),
               ],
-              segments: 16,
-            ),
-            titaniumJointMat,
-          ),
-        )
-          ..position = vm.Vector3(0, -0.365, -0.005)
-          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), math.pi / 2),
-      );
-      hip.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.098,
-              height: 0.115,
-              depth: 0.058,
-              topWidthScale: 1.12,
-              bevel: 0.012,
-              frontCurve: 0.018,
-              superellipse: 2.8,
+              segments: 18,
             ),
             secondaryMat,
           ),
-        )..position = vm.Vector3(0, -0.365, 0.068),
-      );
-      hip.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.056,
-              height: 0.022,
-              depth: 0.020,
-              bevel: 0.004,
-            ),
-            glowMat,
-          ),
-        )..position = vm.Vector3(0, -0.355, 0.100),
+        )..position = vm.Vector3(0, -0.362, 0.046),
       );
 
-      // Articulated knee pivot parenting the lower leg greave & boot!
+      // Articulated knee pivot parenting the lower leg greave & athletic boot
       final knee = Node(name: '${name}_knee')..position = vm.Vector3(0, -0.365, 0);
       hip.add(knee);
 
-      // Sculpted anatomical calf & armored shin greave (pronounced shin keel + curved calf muscle!)
+      // Sleek continuous calf & shin greave (smooth superellipse: 2.12, zero stair-steps!)
       knee.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.loft(
               const [
-                LoftRing(y: -0.345, rx: 0.072, rzFront: 0.092, rzBack: 0.072, zOffset: 0.010, superellipse: 3.1, frontRidge: 0.016, hardEdge: true),
-                LoftRing(y: -0.255, rx: 0.084, rzFront: 0.095, rzBack: 0.088, zOffset: -0.004, superellipse: 2.9, frontRidge: 0.022),
-                LoftRing(y: -0.125, rx: 0.096, rzFront: 0.092, rzBack: 0.118, zOffset: -0.012, superellipse: 2.7, frontRidge: 0.024, backRidge: 0.014),
-                LoftRing(y: -0.025, rx: 0.086, rzFront: 0.084, rzBack: 0.092, zOffset: -0.004, superellipse: 2.8, frontRidge: 0.018, hardEdge: true),
-                LoftRing(y: 0.0, rx: 0.068, rzFront: 0.068, rzBack: 0.072, superellipse: 2.4),
+                LoftRing(y: -0.350, rx: 0.068, rzFront: 0.088, rzBack: 0.068, zOffset: 0.012, superellipse: 2.15, frontRidge: 0.014),
+                LoftRing(y: -0.255, rx: 0.082, rzFront: 0.094, rzBack: 0.086, zOffset: -0.004, superellipse: 2.12, frontRidge: 0.020),
+                LoftRing(y: -0.130, rx: 0.095, rzFront: 0.092, rzBack: 0.116, zOffset: -0.012, superellipse: 2.10, frontRidge: 0.022, backRidge: 0.012),
+                LoftRing(y: -0.030, rx: 0.084, rzFront: 0.084, rzBack: 0.090, zOffset: -0.004, superellipse: 2.12, frontRidge: 0.016),
+                LoftRing(y: 0.005, rx: 0.066, rzFront: 0.068, rzBack: 0.070, superellipse: 2.05),
               ],
-              segments: 24,
+              segments: 28,
             ),
             primaryMat,
           ),
         ),
       );
 
-      // Machined titanium ankle stabilizer discs on both sides of the ankle
+      // Sleek ankle discs
       for (final ankleSide in [-1.0, 1.0]) {
         knee.add(
-          Node(
-            mesh: Mesh(
-              SculptedGeometry.loft(
-                const [
-                  LoftRing(y: -0.012, rx: 0.036, rz: 0.036),
-                  LoftRing(y: 0.012, rx: 0.028, rz: 0.028),
-                ],
-                segments: 14,
-              ),
-              titaniumJointMat,
-            ),
-          )
-            ..position = vm.Vector3(ankleSide * 0.076, -0.330, 0.0)
-            ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -ankleSide * math.pi / 2),
+          Node(mesh: Mesh(SphereGeometry(radius: 0.028, segments: 14, rings: 10), titaniumJointMat))
+            ..position = vm.Vector3(ankleSide * 0.072, -0.335, 0.0)
+            ..scale = vm.Vector3(0.45, 1.0, 1.0),
         );
       }
 
-      // Sculpted ergonomic combat boot (contoured instep, tapered toe box, heel counter + tread sole)
+      // Smooth contoured athletic combat boot (rounded aerodynamic toe, curved instep, flush sole!)
       knee.add(
         Node(
           mesh: Mesh(
             SculptedGeometry.loft(
               const [
-                LoftRing(y: -0.413, rx: 0.084, rzFront: 0.175, rzBack: 0.105, zOffset: 0.035, superellipse: 3.4, hardEdge: true),
-                LoftRing(y: -0.377, rx: 0.080, rzFront: 0.162, rzBack: 0.098, zOffset: 0.030, superellipse: 3.1, frontRidge: 0.012),
-                LoftRing(y: -0.335, rx: 0.068, rzFront: 0.110, rzBack: 0.082, zOffset: 0.012, superellipse: 2.6),
+                LoftRing(y: -0.435, rx: 0.078, rzFront: 0.172, rzBack: 0.102, zOffset: 0.036, superellipse: 2.25),
+                LoftRing(y: -0.408, rx: 0.084, rzFront: 0.178, rzBack: 0.106, zOffset: 0.036, superellipse: 2.2),
+                LoftRing(y: -0.372, rx: 0.078, rzFront: 0.156, rzBack: 0.096, zOffset: 0.028, superellipse: 2.15, frontRidge: 0.010),
+                LoftRing(y: -0.332, rx: 0.066, rzFront: 0.104, rzBack: 0.078, zOffset: 0.012, superellipse: 2.08),
               ],
-              segments: 22,
+              segments: 26,
             ),
             secondaryMat,
           ),
         ),
-      );
-      // Dark carbon treaded boot sole planted cleanly at y = -0.435 (world y = 0.0!)
-      knee.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.loft(
-              const [
-                LoftRing(y: -0.435, rx: 0.084, rzFront: 0.178, rzBack: 0.106, zOffset: 0.035, superellipse: 3.6),
-                LoftRing(y: -0.411, rx: 0.086, rzFront: 0.180, rzBack: 0.108, zOffset: 0.035, superellipse: 3.6),
-              ],
-              segments: 20,
-            ),
-            carbonUndersuitMat,
-          ),
-        ),
-      );
-      // Armored instep bridge plate over the top of the boot
-      knee.add(
-        Node(
-          mesh: Mesh(
-            SculptedGeometry.beveledPlate(
-              width: 0.102,
-              height: 0.036,
-              depth: 0.115,
-              topWidthScale: 0.85,
-              bevel: 0.008,
-              frontCurve: 0.012,
-            ),
-            primaryMat,
-          ),
-        )
-          ..position = vm.Vector3(0, -0.363, 0.102)
-          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), 0.28),
       );
 
       return (hip: hip, knee: knee);

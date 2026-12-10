@@ -204,14 +204,14 @@ class CyberArenaStage {
       });
     });
 
-    // Instanced background cyber-network towers (1 draw call!)
+    // Instanced background cyber-network spires (sleek hexagonal pylons instead of square boxes)
     final towerMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF0E2346))
       ..metallicFactor = 0.65
       ..roughnessFactor = 0.32
       ..emissiveFactor = colorToHdrVec4(const Color(0xFF0088CC), intensity: 0.08);
     final towersInstanced = InstancedMesh(
-      geometry: CuboidGeometry(vm.Vector3(0.58, 1.0, 0.58)),
+      geometry: CylinderGeometry(bottomRadius: 0.36, topRadius: 0.24, height: 1.0, radialSegments: 6),
       material: towerMat,
     );
     final rng = math.Random(42);
@@ -231,12 +231,12 @@ class CyberArenaStage {
     }
     scene.add(Node(name: 'cyber_towers')..addComponent(InstancedMeshComponent(towersInstanced)));
 
-    // Instanced floating data cubes (1 draw call!)
+    // Instanced floating cyber-crystals (sleek octahedra instead of boxy cubes)
     final cubeMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF00C8E6))
       ..emissiveFactor = colorToHdrVec4(const Color(0xFF00D4FF), intensity: 0.65);
     final cubeMesh = InstancedMesh(
-      geometry: CuboidGeometry(vm.Vector3(0.32, 0.32, 0.32)),
+      geometry: IcosphereGeometry(radius: 0.20, subdivisions: 0),
       material: cubeMat,
     );
     final cubeSeeds = <({vm.Vector3 basePos, double phase, double speed})>[];
