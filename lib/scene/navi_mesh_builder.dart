@@ -174,9 +174,9 @@ class NaviRig {
     final moveSpeed = math.sqrt(
       localVelForward * localVelForward + localVelLateral * localVelLateral,
     );
-    final moveIntensity = (moveSpeed / 7.5).clamp(0.0, 1.25);
+    final moveIntensity = (moveSpeed / 5.2).clamp(0.0, 1.25);
     if (moveIntensity > 0.05) {
-      _stridePhase += safeDt * (9.5 + moveIntensity * 7.5);
+      _stridePhase += safeDt * (8.5 + moveIntensity * 6.5);
     }
 
     double targetBodyX = 0.0;
@@ -212,8 +212,8 @@ class NaviRig {
       final cosRhythm = math.cos(time * 2.1);
 
       // Normalized velocity components in fighter-local space
-      final normFwd = (localVelForward / 7.5).clamp(-1.3, 1.3);
-      final normLat = (localVelLateral / 7.5).clamp(-1.3, 1.3);
+      final normFwd = (localVelForward / 5.2).clamp(-1.3, 1.3);
+      final normLat = (localVelLateral / 5.2).clamp(-1.3, 1.3);
 
       // Smooth parabolic lift proportional to active velocity (no rigid step!)
       final speedLift = math.sin(moveIntensity.clamp(0.0, 1.0) * math.pi * 0.75) * 0.085;
