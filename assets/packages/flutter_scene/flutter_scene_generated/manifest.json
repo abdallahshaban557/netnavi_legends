@@ -11,10 +11,24 @@
     },
     {
       "family": "material",
+      "id": "physical",
+      "file": "opengl_es_vulkan/material.physical.a6e5fa79.index.json",
+      "stamp": "8b0ef20a27d1b42b",
+      "target": "openglEs,vulkan"
+    },
+    {
+      "family": "material",
       "id": "physical#shaderbundle",
       "file": "opengl_es/material.physical.3ed4ac22.shaderbundle",
       "stamp": "b335e6226a48e462",
       "target": "openglEs"
+    },
+    {
+      "family": "material",
+      "id": "physical#shaderbundle",
+      "file": "opengl_es_vulkan/material.physical.a6e5fa79.shaderbundle",
+      "stamp": "8b0ef20a27d1b42b",
+      "target": "openglEs,vulkan"
     },
     {
       "family": "material",
@@ -24,11 +38,25 @@
       "target": "openglEs"
     },
     {
+      "family": "material",
+      "id": "physical#sidecar",
+      "file": "opengl_es_vulkan/material.physical.a6e5fa79.fmat.json",
+      "stamp": "8b0ef20a27d1b42b",
+      "target": "openglEs,vulkan"
+    },
+    {
       "family": "shaderBundle",
       "id": "base",
       "file": "opengl_es/shaderbundle.base.6b301a1a.shaderbundle",
       "stamp": "c951a586473cf2b3",
       "target": "openglEs"
+    },
+    {
+      "family": "shaderBundle",
+      "id": "base",
+      "file": "opengl_es_vulkan/shaderbundle.base.7831d552.shaderbundle",
+      "stamp": "9ddd9f60da0e8246",
+      "target": "openglEs,vulkan"
     }
   ]
 }
