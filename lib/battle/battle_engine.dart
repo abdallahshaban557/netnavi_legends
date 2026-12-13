@@ -76,6 +76,11 @@ class FighterState {
   double chargeTime = 0.0;
   double exGauge = 0.35; // 0..1
 
+  double deletionTime = 0.0;
+  double deletionBubbleAccum = 0.0;
+  double deletionAngle = 0.0;
+  bool deletionBurstDone = false;
+
   final List<BattleChip> chipQueue = [];
   final List<BattleChip> drawPile = [];
 
@@ -155,6 +160,9 @@ class _TransientVfx {
     this.endPos,
     this.arcHeight = 0.0,
     this.moveSpeedX = 0.0,
+    this.isBubble = false,
+    this.driftX = 0.0,
+    this.driftZ = 0.0,
   });
 
   final Node node;
@@ -168,6 +176,9 @@ class _TransientVfx {
   final vm.Vector3? endPos;
   final double arcHeight;
   final double moveSpeedX;
+  final bool isBubble;
+  final double driftX;
+  final double driftZ;
 }
 
 /// Real-time 6×3 Grid Mega Man Battle Network Combat Engine driving a live
@@ -256,11 +267,17 @@ class NetBattleEngine {
   // Shared GPU geometry reused across rapid explosion bursts (avoids mid-fight GPU buffer uploads!)
   late final Geometry _explosionCoreGeo = SphereGeometry(radius: 0.42, segments: 14, rings: 10);
 
+  static const double deletionDuration = 1.85;
+
   double elapsed = 0.0;
   double customGauge = 0.55; // Fills to 1.0 in ~6.5s
   bool paused = false;
   bool battleOver = false;
   bool? player1Won;
+  double deathSequenceElapsed = 0.0;
+
+  bool get isDeathSequenceFinished =>
+      battleOver && deathSequenceElapsed >= deletionDuration;
 
   String bannerText = 'BATTLE ROUTINE, SET! EXECUTE!';
   double bannerTimer = 2.4;
@@ -987,6 +1004,41 @@ class NetBattleEngine {
     if (defender.hp <= 0) {
       battleOver = true;
       player1Won = attacker.isPlayer1;
+      deathSequenceElapsed = 0.0;
+      defender.charging = false;
+      defender.chargeTime = 0.0;
+      defender.barrierHp = 0;
+      defender.barrierTimer = 0.0;
+      defender.reflectorTimer = 0.0;
+      defender.deletionTime = 0.0;
+      defender.deletionBubbleAccum = 0.0;
+      defender.deletionAngle = _rng.nextDouble() * math.pi * 2.0;
+      defender.deletionBurstDone = false;
+
+      // Clear lingering projectiles, delayed strikes, and warning telegraphs so
+      // the spotlight is purely on the GBA deletion bubble sequence!
+      for (final p in _projectiles) {
+        scene.root.remove(p.node);
+      }
+      _projectiles.clear();
+      _delayedStrikes.clear();
+      for (var r = 0; r < CyberArenaStage.rows; r++) {
+        for (var c = 0; c < CyberArenaStage.cols; c++) {
+          _panelWarnings[r][c] = 0.0;
+        }
+      }
+      // Remove any temporary hand weapon overlay from the defeated fighter
+      final host = defender.rig.weaponNode;
+      for (var i = _vfxList.length - 1; i >= 0; i--) {
+        if (identical(_vfxList[i].parentNode, host)) {
+          host.remove(_vfxList[i].node);
+          _vfxList.removeAt(i);
+        }
+      }
+
+      // Immediate opening pop of 5 glowing MMBN deletion bubbles right around defender!
+      _spawnOpeningDeletionBubbles(defender);
+
       _showBanner(
         player1Won! ? 'ENEMY DELETED! VICTORY!' : 'NAVI DELETED! DEFEAT!',
         duration: 99.0,
@@ -1167,6 +1219,164 @@ class NetBattleEngine {
     );
   }
 
+  void _spawnDeletionBubble(
+    FighterState f, {
+    required double radius,
+    required vm.Vector3 offset,
+    required double riseSpeed,
+    required double driftX,
+    required double driftZ,
+    required double life,
+    required bool whiteHot,
+    Color? colorOverride,
+  }) {
+    final color = colorOverride ?? f.profile.glowColor;
+    final node = BattleVfxBuilder.buildDeletionBubble(
+      color,
+      radius: radius,
+      whiteHot: whiteHot,
+    )
+      ..position = vm.Vector3(
+        f.visualX + offset.x,
+        0.16 + offset.y,
+        f.visualZ + offset.z,
+      )
+      ..scale = vm.Vector3.all(0.25);
+    scene.add(node);
+    _vfxList.add(
+      _TransientVfx(
+        node: node,
+        life: life,
+        maxLife: life,
+        riseSpeed: riseSpeed,
+        expandRate: 0.0,
+        spinRate: 0.0,
+        isBubble: true,
+        driftX: driftX,
+        driftZ: driftZ,
+      ),
+    );
+  }
+
+  Color _pickDeletionBubbleColor(FighterState f) {
+    final roll = _rng.nextDouble();
+    if (roll < 0.45) return f.profile.glowColor;
+    if (roll < 0.78) return const Color(0xFF56F0FF); // Classic MMBN luminous ice-cyan
+    return const Color(0xFFFFE55C); // Radiant gold deletion flash accent
+  }
+
+  void _spawnOpeningDeletionBubbles(FighterState f) {
+    // 6 evenly spaced bubbles radiating 360° outward from ankle to head!
+    const heights = [0.36, 0.62, 0.88, 1.12, 1.34, 1.50];
+    final baseAngle = f.deletionAngle;
+    for (var i = 0; i < heights.length; i++) {
+      final angle = baseAngle +
+          (i / heights.length) * math.pi * 2.0 +
+          (_rng.nextDouble() - 0.5) * 0.22;
+      final startRadius = 0.24 + _rng.nextDouble() * 0.14;
+      final outSpeed = 1.45 + _rng.nextDouble() * 0.70;
+      final whiteHot = i.isEven;
+      _spawnDeletionBubble(
+        f,
+        radius: 0.095 + _rng.nextDouble() * 0.075,
+        offset: vm.Vector3(
+          math.cos(angle) * startRadius,
+          heights[i],
+          math.sin(angle) * startRadius,
+        ),
+        riseSpeed: 0.38 + _rng.nextDouble() * 0.38,
+        driftX: math.cos(angle) * outSpeed,
+        driftZ: math.sin(angle) * outSpeed,
+        life: 0.56 + _rng.nextDouble() * 0.18,
+        whiteHot: whiteHot,
+        colorOverride: _pickDeletionBubbleColor(f),
+      );
+    }
+  }
+
+  void _updateDeletionSequence(FighterState f, double dt) {
+    f.deletionTime += dt;
+
+    // Staggered 360° golden-angle bubbles radiating outward across all directions (0.0..1.10s)
+    if (deathSequenceElapsed <= 1.10) {
+      f.deletionBubbleAccum += dt;
+      const interval = 0.058;
+      const goldenAngle = 2.399963229728653;
+      while (f.deletionBubbleAccum >= interval) {
+        f.deletionBubbleAccum -= interval;
+        final burstCount = deathSequenceElapsed > 0.70 ? 2 : 1;
+        for (var b = 0; b < burstCount; b++) {
+          f.deletionAngle += goldenAngle;
+          final angle = f.deletionAngle + (_rng.nextDouble() - 0.5) * 0.18;
+          final startRadius = 0.20 + _rng.nextDouble() * 0.16;
+          final y = 0.26 + _rng.nextDouble() * 1.32;
+          final outSpeed = 1.50 + _rng.nextDouble() * 1.15;
+          final whiteHot = _rng.nextDouble() < 0.36;
+          _spawnDeletionBubble(
+            f,
+            radius: 0.085 + _rng.nextDouble() * 0.105,
+            offset: vm.Vector3(
+              math.cos(angle) * startRadius,
+              y,
+              math.sin(angle) * startRadius,
+            ),
+            riseSpeed: 0.35 + _rng.nextDouble() * 0.55,
+            driftX: math.cos(angle) * outSpeed,
+            driftZ: math.sin(angle) * outSpeed,
+            life: 0.54 + _rng.nextDouble() * 0.24,
+            whiteHot: whiteHot,
+            colorOverride: _pickDeletionBubbleColor(f),
+          );
+        }
+      }
+    }
+
+    // Climax 360° omnidirectional MMBN deletion burst at ~0.95s as fighter dissolves!
+    if (deathSequenceElapsed >= 0.95 && !f.deletionBurstDone) {
+      f.deletionBurstDone = true;
+      final baseYaw = _rng.nextDouble() * math.pi * 2.0;
+      // 3 distinct elevation tiers evenly distributed around full 360° azimuth:
+      // 10 mid-body radial ring + 6 upper diagonal dome + 4 lower ankle/knee ring
+      final tiers = [
+        (count: 10, yMin: 0.72, yMax: 1.06, speedMin: 2.05, speedMax: 3.05, riseMin: 0.35, riseMax: 0.65, yawOff: 0.0),
+        (count: 6, yMin: 1.14, yMax: 1.48, speedMin: 1.65, speedMax: 2.55, riseMin: 0.65, riseMax: 1.00, yawOff: math.pi / 6),
+        (count: 4, yMin: 0.34, yMax: 0.62, speedMin: 1.80, speedMax: 2.65, riseMin: 0.25, riseMax: 0.48, yawOff: math.pi / 4),
+      ];
+      var idx = 0;
+      for (final tier in tiers) {
+        for (var i = 0; i < tier.count; i++) {
+          final angle = baseYaw +
+              tier.yawOff +
+              (i / tier.count) * math.pi * 2.0 +
+              (_rng.nextDouble() - 0.5) * 0.16;
+          final startRadius = 0.22 + _rng.nextDouble() * 0.14;
+          final outSpeed =
+              tier.speedMin + _rng.nextDouble() * (tier.speedMax - tier.speedMin);
+          final rise =
+              tier.riseMin + _rng.nextDouble() * (tier.riseMax - tier.riseMin);
+          final y = tier.yMin + _rng.nextDouble() * (tier.yMax - tier.yMin);
+          final whiteHot = idx % 3 == 0;
+          idx++;
+          _spawnDeletionBubble(
+            f,
+            radius: 0.095 + _rng.nextDouble() * 0.135,
+            offset: vm.Vector3(
+              math.cos(angle) * startRadius,
+              y,
+              math.sin(angle) * startRadius,
+            ),
+            riseSpeed: rise,
+            driftX: math.cos(angle) * outSpeed,
+            driftZ: math.sin(angle) * outSpeed,
+            life: 0.66 + _rng.nextDouble() * 0.24,
+            whiteHot: whiteHot,
+            colorOverride: _pickDeletionBubbleColor(f),
+          );
+        }
+      }
+    }
+  }
+
   // ---- MAIN PER-FRAME TICK ----
 
   void update(double rawDt) {
@@ -1189,6 +1399,10 @@ class NetBattleEngine {
       customGauge = (customGauge + dt / 6.5).clamp(0.0, 1.0);
       p1.exGauge = (p1.exGauge + dt * 0.032).clamp(0.0, 1.0);
       p2.exGauge = (p2.exGauge + dt * 0.030).clamp(0.0, 1.0);
+    } else if (deathSequenceElapsed < deletionDuration) {
+      deathSequenceElapsed = (deathSequenceElapsed + dt).clamp(0.0, deletionDuration);
+      if (p1.isDefeated) _updateDeletionSequence(p1, dt);
+      if (p2.isDefeated) _updateDeletionSequence(p2, dt);
     }
 
     _updateFighter(p1, dt);
@@ -1279,6 +1493,9 @@ class NetBattleEngine {
       opponentAngleYaw: opponentAngleYaw,
       stunned: f.stunTimer > 0,
       defeated: f.isDefeated,
+      deletionProgress: f.isDefeated
+          ? (deathSequenceElapsed / 1.15).clamp(0.0, 1.0)
+          : 0.0,
     );
   }
 
@@ -1380,6 +1597,7 @@ class NetBattleEngine {
           (p.z - target.visualZ).abs() < 0.68) {
         p.hitTarget = true;
         _dealDamage(attacker, target, p.damage);
+        if (battleOver) return;
         if (p.crackPanel && _panelStates[target.row][target.col] == PanelState.normal) {
           _panelStates[target.row][target.col] = PanelState.cracked;
         }
@@ -1430,6 +1648,7 @@ class NetBattleEngine {
           stunSeconds: s.stunSeconds,
           vfxKind: s.vfxKind,
         );
+        if (battleOver) return;
         _delayedStrikes.removeAt(i);
       }
     }
@@ -1445,6 +1664,30 @@ class NetBattleEngine {
         continue;
       }
       final t = (1.0 - (v.life / v.maxLife)).clamp(0.0, 1.0);
+      if (v.isBubble) {
+        final pos = v.node.position;
+        // Smooth exponential ease-out outward radial dispersion + gentle buoyant float
+        final radialEase = math.exp(-1.55 * t);
+        v.node.position = vm.Vector3(
+          pos.x + v.driftX * radialEase * dt,
+          pos.y + v.riseSpeed * (0.75 + 0.35 * t) * dt,
+          pos.z + v.driftZ * radialEase * dt,
+        );
+        // Distinct 360° radiating bubbles: snappy pop-in -> gentle swell -> smooth shrink to nothing
+        final double bubbleScale;
+        if (t < 0.14) {
+          final p = t / 0.14;
+          bubbleScale = 0.20 + 0.85 * math.sin(p * math.pi * 0.5);
+        } else if (t < 0.56) {
+          final p = (t - 0.14) / 0.42;
+          bubbleScale = 1.05 + 0.18 * p + math.sin(t * 26.0) * 0.04;
+        } else {
+          final p = ((t - 0.56) / 0.44).clamp(0.0, 1.0);
+          bubbleScale = (1.23 * math.pow(1.0 - p, 1.55)).clamp(0.02, 1.3);
+        }
+        v.node.scale = vm.Vector3.all(bubbleScale);
+        continue;
+      }
       if (v.startPos != null && v.endPos != null) {
         final sPos = v.startPos!;
         final ePos = v.endPos!;

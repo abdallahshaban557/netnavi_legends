@@ -154,7 +154,7 @@ class _BattleScreenState extends State<BattleScreen> {
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     final engine = _engine;
-    if (engine == null) return KeyEventResult.ignored;
+    if (engine == null || engine.battleOver) return KeyEventResult.ignored;
 
     final key = event.logicalKey;
     final isDown = event is KeyDownEvent;
@@ -379,8 +379,10 @@ class _BattleScreenState extends State<BattleScreen> {
                           child: _buildBottomControls(engine),
                         ),
                       ),
-                    if (_showingChipSelect) _buildChipSelectOverlay(engine),
-                    if (engine.battleOver) _buildBattleOverOverlay(engine),
+                    if (_showingChipSelect && !engine.battleOver)
+                      _buildChipSelectOverlay(engine),
+                    if (engine.isDeathSequenceFinished)
+                      _buildBattleOverOverlay(engine),
                   ],
                 ),
               ),

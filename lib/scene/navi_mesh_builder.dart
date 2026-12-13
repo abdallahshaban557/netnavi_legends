@@ -139,10 +139,92 @@ class NaviRig {
     NaviEmote emote = NaviEmote.idle,
     double emoteTimer = 0.0,
     bool defeated = false,
+    double deletionProgress = 0.0,
   }) {
     final safeDt = dt.clamp(0.001, 0.05);
 
     if (defeated) {
+      barrierNode.visible = false;
+      chargeAuraNode.visible = false;
+      chargeFullShellNode.visible = false;
+      muzzleChargeNode.visible = false;
+      focusRingA.visible = false;
+      focusRingB.visible = false;
+      baseRingNode.rotation = vm.Quaternion.identity();
+
+      if (deletionProgress > 0.0) {
+        final dp = deletionProgress.clamp(0.0, 1.0);
+        // Mark emissive caches dirty so rematches/resets restore clean materials immediately
+        _lastHitFlash = -1.0;
+        _lastGlowBoost = -1.0;
+
+        if (dp >= 0.82) {
+          bodyPivot.visible = false;
+          baseRingNode.visible = false;
+          return;
+        }
+
+        bodyPivot.visible = true;
+        baseRingNode.visible = true;
+
+        final recoilEase = 1.0 - math.pow(1.0 - (dp / 0.35).clamp(0.0, 1.0), 2).toDouble();
+        final dissolve = dp >= 0.60 ? ((dp - 0.60) / 0.22).clamp(0.0, 1.0) : 0.0;
+        final dEase = dissolve * dissolve;
+
+        // Subtle, calm micro-tremor (<= 0.008m) instead of violent convulsive shaking
+        final tremorFade = 1.0 - dissolve * 0.65;
+        final tremorX = math.sin(time * 26.0) * 0.006 * tremorFade;
+        final tremorZ = math.cos(time * 21.0) * 0.004 * tremorFade;
+
+        // Smooth dematerialization phase (0.60..0.82): gentle narrow & slight lift into light
+        final xzScale = (1.0 - 0.94 * dEase).clamp(0.06, 1.0);
+        final yScale = 1.0 + 0.22 * math.sin(dissolve * math.pi * 0.75);
+        final liftY = 0.14 * dEase;
+
+        bodyPivot.position = vm.Vector3(tremorX, liftY, -0.04 * recoilEase + tremorZ);
+        bodyPivot.rotation = vm.Quaternion.euler(0.0, -0.05 * recoilEase, 0.0);
+        bodyPivot.scale = vm.Vector3(xzScale, yScale, xzScale);
+
+        // Restrained, calm recoil & subtle droop (arms relaxed, gentle head dip)
+        torsoPivot.rotation = vm.Quaternion.euler(0.0, 0.12 * recoilEase, 0.0);
+        headNode.rotation = vm.Quaternion.euler(0.0, 0.18 * recoilEase, 0.04 * recoilEase);
+        leftArmPivot.rotation = vm.Quaternion.euler(
+          0.06 * recoilEase,
+          0.12 * recoilEase,
+          -0.24 * recoilEase,
+        );
+        leftElbowPivot.rotation = vm.Quaternion.euler(0.0, -0.34, 0.0);
+        rightArmPivot.rotation = vm.Quaternion.euler(
+          -0.06 * recoilEase,
+          0.12 * recoilEase,
+          0.24 * recoilEase,
+        );
+        rightElbowPivot.rotation = vm.Quaternion.euler(0.0, -0.34, 0.0);
+        leftLegPivot.rotation = vm.Quaternion.euler(0.05, -0.08 * recoilEase, -0.09);
+        leftKneePivot.rotation = vm.Quaternion.euler(0.0, 0.18 * recoilEase, 0.0);
+        rightLegPivot.rotation = vm.Quaternion.euler(-0.05, 0.06 * recoilEase, 0.09);
+        rightKneePivot.rotation = vm.Quaternion.euler(0.0, 0.16 * recoilEase, 0.0);
+
+        // Smooth, gentle rising pale-white/accent luminous fade (0.55..1.25, no harsh strobe)
+        final fadeRamp = (dp / 0.80).clamp(0.0, 1.0);
+        final softShimmer = 0.04 * math.sin(time * 8.0);
+        final dissolveGlow = (0.55 + 0.68 * fadeRamp + softShimmer).clamp(0.55, 1.25);
+        final paleTint = Color.lerp(baseGlowColor, const Color(0xFFFFFFFF), 0.72) ??
+            const Color(0xFFFFFFFF);
+        final armorFade = colorToHdrVec4(paleTint, intensity: dissolveGlow * 0.78);
+        final glowFade = colorToHdrVec4(paleTint, intensity: dissolveGlow);
+        for (final m in armorMaterials) {
+          m.emissiveFactor = armorFade;
+        }
+        for (final gm in glowMaterials) {
+          gm.emissiveFactor = glowFade;
+        }
+        return;
+      }
+
+      // Backward-compatible fallback if defeated is called with deletionProgress == 0.0
+      bodyPivot.visible = true;
+      baseRingNode.visible = true;
       _defeatProgress = (_defeatProgress + safeDt * 2.6).clamp(0.0, 1.0);
       final ease = 1.0 - math.pow(1.0 - _defeatProgress, 3).toDouble();
       bodyPivot.position = vm.Vector3(0, -0.34 * ease, -0.14 * ease);
@@ -158,13 +240,11 @@ class NaviRig {
       leftElbowPivot.rotation = vm.Quaternion.euler(0, -0.45 * ease, 0);
       rightArmPivot.rotation = vm.Quaternion.euler(0, 0.35 * ease, 0.40 * ease);
       rightElbowPivot.rotation = vm.Quaternion.euler(0, -0.35 * ease, 0);
-      barrierNode.visible = false;
-      chargeAuraNode.visible = false;
-      chargeFullShellNode.visible = false;
-      muzzleChargeNode.visible = false;
       return;
     }
     _defeatProgress = 0.0;
+    bodyPivot.visible = true;
+    baseRingNode.visible = true;
 
     final celebrateHop = emote == NaviEmote.celebrate && emoteTimer > 0
         ? math.sin(emoteTimer * 10.0).abs() * 0.15

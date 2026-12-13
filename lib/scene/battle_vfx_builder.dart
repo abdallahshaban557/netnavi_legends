@@ -329,6 +329,11 @@ class BattleVfxBuilder {
     thickness: 0.026,
     sweepZ: 0.075,
   );
+  static final MeshGeometry _deletionBubbleGeo = SphereGeometry(
+    radius: 1.0,
+    segments: 14,
+    rings: 10,
+  );
 
   /// Crisp chamfered double-band Battle Network forearm cuff collar matching
   /// the character's gauntlets (`SculptedGeometry.cuffCollar`), wrapping
@@ -1262,6 +1267,57 @@ class BattleVfxBuilder {
   // ===========================================================================
   // 2. DISTINCT 3D PROJECTILES & ATTACK MODELS
   // ===========================================================================
+
+  /// Classic GBA Mega Man Battle Network glowing digital deletion bubble
+  /// (glossy translucent outer plasma bubble shell + incandescent white inner
+  /// core highlight + specular glint; zero halo torus rings).
+  static Node buildDeletionBubble(
+    Color accentColor, {
+    required double radius,
+    bool whiteHot = false,
+  }) {
+    final root = Node(name: 'vfx_deletion_bubble');
+    final outerColor = whiteHot
+        ? const Color(0xFFE8FAFF)
+        : _mixColor(accentColor, Colors.white, 0.18);
+    final outerMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(
+        outerColor,
+        alphaOverride: whiteHot ? 0.68 : 0.54,
+      )
+      ..emissiveFactor = colorToHdrVec4(
+        outerColor,
+        intensity: whiteHot ? 1.85 : 1.42,
+      )
+      ..metallicFactor = 0.08
+      ..roughnessFactor = 0.10
+      ..clearcoat = 0.90
+      ..clearcoatRoughness = 0.07
+      ..alphaMode = AlphaMode.blend;
+    final coreMat = _brightCore(
+      intensity: whiteHot ? 2.25 : 1.95,
+      alpha: 0.90,
+    );
+
+    // Glossy translucent luminous plasma bubble shell
+    root.add(
+      Node(mesh: Mesh(_deletionBubbleGeo, outerMat))
+        ..scale = vm.Vector3.all(radius),
+    );
+    // Bright incandescent white-hot inner plasma core
+    root.add(
+      Node(mesh: Mesh(_deletionBubbleGeo, coreMat))
+        ..position = vm.Vector3(0, radius * 0.10, -radius * 0.08)
+        ..scale = vm.Vector3.all(radius * (whiteHot ? 0.54 : 0.44)),
+    );
+    // Crisp glossy off-center bubble specular highlight glint
+    root.add(
+      Node(mesh: Mesh(_deletionBubbleGeo, coreMat))
+        ..position = vm.Vector3(-radius * 0.30, radius * 0.34, -radius * 0.30)
+        ..scale = vm.Vector3.all(radius * 0.20),
+    );
+    return root;
+  }
 
   /// Multi-layered Buster plasma dart / charged Mega Buster energy lance
   /// (blazing white-hot elongated core, sculpted translucent plasma shock-shell,
