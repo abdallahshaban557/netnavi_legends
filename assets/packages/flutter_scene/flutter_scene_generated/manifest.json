@@ -5,57 +5,29 @@
     {
       "family": "material",
       "id": "physical",
-      "file": "metal_desktop/material.physical.40f9062c.index.json",
-      "stamp": "fcbfe8c7c0a4efb1",
-      "target": "metalDesktop"
-    },
-    {
-      "family": "material",
-      "id": "physical",
-      "file": "opengl_es/material.physical.e25f6e20.index.json",
-      "stamp": "651c6d75243473c3",
+      "file": "opengl_es/material.physical.3ed4ac22.index.json",
+      "stamp": "b335e6226a48e462",
       "target": "openglEs"
     },
     {
       "family": "material",
       "id": "physical#shaderbundle",
-      "file": "metal_desktop/material.physical.40f9062c.shaderbundle",
-      "stamp": "fcbfe8c7c0a4efb1",
-      "target": "metalDesktop"
-    },
-    {
-      "family": "material",
-      "id": "physical#shaderbundle",
-      "file": "opengl_es/material.physical.e25f6e20.shaderbundle",
-      "stamp": "651c6d75243473c3",
+      "file": "opengl_es/material.physical.3ed4ac22.shaderbundle",
+      "stamp": "b335e6226a48e462",
       "target": "openglEs"
     },
     {
       "family": "material",
       "id": "physical#sidecar",
-      "file": "metal_desktop/material.physical.40f9062c.fmat.json",
-      "stamp": "fcbfe8c7c0a4efb1",
-      "target": "metalDesktop"
-    },
-    {
-      "family": "material",
-      "id": "physical#sidecar",
-      "file": "opengl_es/material.physical.e25f6e20.fmat.json",
-      "stamp": "651c6d75243473c3",
+      "file": "opengl_es/material.physical.3ed4ac22.fmat.json",
+      "stamp": "b335e6226a48e462",
       "target": "openglEs"
     },
     {
       "family": "shaderBundle",
       "id": "base",
-      "file": "metal_desktop/shaderbundle.base.47bfdb84.shaderbundle",
-      "stamp": "8b2a7f1302ae79a0",
-      "target": "metalDesktop"
-    },
-    {
-      "family": "shaderBundle",
-      "id": "base",
-      "file": "opengl_es/shaderbundle.base.61ad51d8.shaderbundle",
-      "stamp": "b3486c27653536ce",
+      "file": "opengl_es/shaderbundle.base.6b301a1a.shaderbundle",
+      "stamp": "c951a586473cf2b3",
       "target": "openglEs"
     }
   ]
