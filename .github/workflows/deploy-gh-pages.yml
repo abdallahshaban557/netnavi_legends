@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Run unit & performance budget tests
+        run: flutter test --platform chrome
+
       - name: Build Flutter Web (Wasm release)
         run: flutter build web --release --wasm --base-href /netnavi_legends/
 
