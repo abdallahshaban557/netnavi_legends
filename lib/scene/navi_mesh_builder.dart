@@ -25,6 +25,8 @@ class NaviRig {
     required this.leftKneePivot,
     required this.rightLegPivot,
     required this.rightKneePivot,
+    required this.rightHandNode,
+    required this.busterMorphNode,
     required this.weaponNode,
     required this.backModuleNode,
     required this.barrierNode,
@@ -58,6 +60,8 @@ class NaviRig {
   final Node leftKneePivot;
   final Node rightLegPivot;
   final Node rightKneePivot;
+  final Node rightHandNode;
+  final Node busterMorphNode;
   final Node weaponNode;
   final Node backModuleNode;
   final Node barrierNode;
@@ -149,6 +153,8 @@ class NaviRig {
       chargeAuraNode.visible = false;
       chargeFullShellNode.visible = false;
       muzzleChargeNode.visible = false;
+      rightHandNode.visible = true;
+      busterMorphNode.visible = false;
       focusRingA.visible = false;
       focusRingB.visible = false;
       baseRingNode.rotation = vm.Quaternion.identity();
@@ -557,6 +563,16 @@ class NaviRig {
       barrierNode.scale = vm.Vector3.all(pulse);
       barrierNode.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), time * 2.0);
     }
+
+    // Dynamic Mega Buster morph: symmetrical gloved hands at rest; morphs into the
+    // Mega Buster only while firing or charging the Buster (and not overridden by a
+    // Battle Chip weapon overlay attached to weaponNode).
+    final hasChipOverlay = weaponNode.children.length > 2;
+    final showBuster = !hasChipOverlay &&
+        ((inCombat && (busterRecoil > 0.01 || chargeRatio > 0.04)) ||
+            (!inCombat && emote == NaviEmote.charge && emoteTimer > 0));
+    rightHandNode.visible = !showBuster;
+    busterMorphNode.visible = showBuster;
 
     // 2-Stage Buster Charge VFX:
     // Stage 1 (0% -> 99%): Radial cyan energy streaks sucking STRAIGHT INTO the Buster muzzle (absorbing!)
@@ -1924,12 +1940,11 @@ class NaviMeshBuilder {
       armBatch.flushInto(armPivot, prefix: side < 0 ? 'l_arm' : 'r_arm');
     }
 
-    // Batched sculpted humanoid gloved hand (palm + 4 curled fingers + thumb + optional power knuckles)
+    // Batched sculpted humanoid gloved hand (palm + 4 curled fingers + thumb)
     void addStylizedGlovedFistToBatch(
       MeshBatcher batch,
       double side, {
       required vm.Vector3 handOffset,
-      bool armoredKnuckles = false,
     }) {
       final handMat = _compose(position: handOffset);
       batch.add(
@@ -2004,88 +2019,15 @@ class NaviMeshBuilder {
               rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), side * 0.55),
             ),
       );
-
-      if (armoredKnuckles) {
-        batch.add(
-          darkMachinedMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.056,
-            height: 0.064,
-            depth: 0.098,
-            topWidthScale: 0.86,
-            bevel: 0.010,
-            frontCurve: 0.012,
-            superellipse: 3.0,
-            segments: 12,
-          ),
-          transform: handMat * _compose(position: vm.Vector3(side * 0.032, -0.052, 0.004)),
-        );
-        batch.add(
-          secondaryMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.028,
-            height: 0.054,
-            depth: 0.092,
-            topWidthScale: 0.90,
-            bevel: 0.006,
-            frontCurve: 0.010,
-            superellipse: 3.0,
-            segments: 12,
-          ),
-          transform: handMat * _compose(position: vm.Vector3(side * 0.052, -0.054, 0.004)),
-        );
-        final studRaw = SculptedGeometry.beveledPlateRaw(
-          width: 0.018,
-          height: 0.018,
-          depth: 0.014,
-          bevel: 0.003,
-          superellipse: 2.6,
-          segments: 8,
-        );
-        for (final kz in [0.030, 0.010, -0.010, -0.030]) {
-          batch.add(
-            titaniumJointMat,
-            studRaw,
-            transform: handMat * _compose(position: vm.Vector3(side * 0.066, -0.060, kz)),
-          );
-        }
-        batch.add(
-          glowMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.018,
-            height: 0.015,
-            depth: 0.082,
-            bevel: 0.002,
-            segments: 8,
-          ),
-          transform: handMat * _compose(position: vm.Vector3(side * 0.062, -0.036, 0.004)),
-        );
-        batch.add(
-          whiteCoreMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.010,
-            height: 0.007,
-            depth: 0.072,
-            bevel: 0.001,
-            segments: 8,
-          ),
-          transform: handMat * _compose(position: vm.Vector3(side * 0.068, -0.036, 0.004)),
-        );
-      }
     }
 
-    // Batched crisp chamfered cuffed forearm gauntlet + optional power-gauntlet exoskeleton
-    void addCuffedGauntletToBatch(
-      MeshBatcher batch,
-      double side, {
-      bool powerGauntlet = false,
-    }) {
-      final scale = powerGauntlet ? 1.18 : 1.0;
+    // Batched crisp chamfered cuffed forearm gauntlet
+    void addCuffedGauntletToBatch(MeshBatcher batch, double side) {
       batch.add(
         primaryMat,
         SculptedGeometry.cuffCollarRaw(
-          radiusX: 0.058 * scale,
-          radiusZ: 0.060 * scale,
+          radiusX: 0.058,
+          radiusZ: 0.060,
           height: 0.068,
           topFlare: 1.06,
           grooveDepth: 0.006,
@@ -2096,10 +2038,10 @@ class NaviMeshBuilder {
       batch.add(
         primaryMat,
         SculptedGeometry.loftRaw(
-          [
-            LoftRing(y: -0.246, rx: 0.042 * scale, rzFront: 0.047 * scale, rzBack: 0.045 * scale, superellipse: 2.1),
-            LoftRing(y: -0.160, rx: 0.052 * scale, rzFront: 0.056 * scale, rzBack: 0.054 * scale, superellipse: 2.1),
-            LoftRing(y: -0.074, rx: 0.055 * scale, rzFront: 0.058 * scale, rzBack: 0.056 * scale, superellipse: 2.1),
+          const [
+            LoftRing(y: -0.246, rx: 0.042, rzFront: 0.047, rzBack: 0.045, superellipse: 2.1),
+            LoftRing(y: -0.160, rx: 0.052, rzFront: 0.056, rzBack: 0.054, superellipse: 2.1),
+            LoftRing(y: -0.074, rx: 0.055, rzFront: 0.058, rzBack: 0.056, superellipse: 2.1),
           ],
           segments: 22,
         ),
@@ -2114,116 +2056,8 @@ class NaviMeshBuilder {
           superellipse: 3.4,
           segments: 10,
         ),
-        position: vm.Vector3(side * 0.052 * scale, -0.138, 0.002),
+        position: vm.Vector3(side * 0.052, -0.138, 0.002),
       );
-      if (powerGauntlet) {
-        batch.add(
-          darkMachinedMat,
-          SculptedGeometry.armorShellRaw(
-            radiusX: 0.064 * scale,
-            radiusZ: 0.068 * scale,
-            height: 0.168,
-            thickness: 0.016,
-            arcBottom: math.pi * 0.72,
-            arcMid: math.pi * 0.88,
-            arcTop: math.pi * 0.78,
-            bulgeMid: 0.012,
-            bottomScale: 0.86,
-            topScale: 0.98,
-            centerRidge: 0.012,
-            arcSegments: 14,
-            heightSegments: 5,
-          ),
-          position: vm.Vector3(0, -0.158, 0),
-          rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), side * math.pi * 0.5),
-        );
-        batch.add(
-          secondaryMat,
-          SculptedGeometry.torusRaw(
-            radius: 0.062 * scale,
-            tubeRadius: 0.006,
-            radialSegments: 20,
-            tubularSegments: 8,
-          ),
-          position: vm.Vector3(0, -0.012, 0),
-        );
-        batch.add(
-          secondaryMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.018,
-            height: 0.138,
-            depth: 0.054,
-            topWidthScale: 0.88,
-            bevel: 0.005,
-            superellipse: 2.8,
-            segments: 12,
-          ),
-          position: vm.Vector3(side * 0.068 * scale, -0.162, 0),
-        );
-        batch.add(
-          glowMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.012,
-            height: 0.138,
-            depth: 0.020,
-            bevel: 0.002,
-            segments: 8,
-          ),
-          position: vm.Vector3(side * 0.075 * scale, -0.164, 0),
-        );
-        batch.add(
-          whiteCoreMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.007,
-            height: 0.124,
-            depth: 0.009,
-            bevel: 0.001,
-            segments: 8,
-          ),
-          position: vm.Vector3(side * 0.080 * scale, -0.164, 0),
-        );
-        batch.add(
-          glowMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.016,
-            height: 0.126,
-            depth: 0.012,
-            bevel: 0.002,
-            segments: 8,
-          ),
-          position: vm.Vector3(side * 0.036 * scale, -0.164, 0.064 * scale),
-        );
-        final ventCylRaw = SculptedGeometry.cylinderRaw(
-          bottomRadius: 0.011,
-          topRadius: 0.014,
-          height: 0.044,
-          radialSegments: 10,
-        );
-        final ventLipRaw = SculptedGeometry.torusRaw(
-          radius: 0.013,
-          tubeRadius: 0.003,
-          radialSegments: 12,
-          tubularSegments: 6,
-        );
-        final ventGlowRaw = SculptedGeometry.sphereRaw(radius: 0.0085, segments: 8, rings: 6);
-        for (final zOff in [-0.024, 0.024]) {
-          final ventMat = _compose(
-            position: vm.Vector3(side * 0.068 * scale, -0.062, zOff),
-            rotation: vm.Quaternion.euler(0, 0, -side * 0.42),
-          );
-          batch.add(darkMachinedMat, ventCylRaw, transform: ventMat);
-          batch.add(
-            titaniumJointMat,
-            ventLipRaw,
-            transform: ventMat * _compose(position: vm.Vector3(0, 0.020, 0)),
-          );
-          batch.add(
-            glowMat,
-            ventGlowRaw,
-            transform: ventMat * _compose(position: vm.Vector3(0, 0.021, 0)),
-          );
-        }
-      }
     }
 
     // ---- LEFT ARM ----
@@ -2234,18 +2068,16 @@ class NaviMeshBuilder {
     final leftElbowPivot = Node(name: 'left_elbow')..position = vm.Vector3(0, -0.225, 0);
     leftArmPivot.add(leftElbowPivot);
 
-    final isTwinGauntlets = profile.weapon == WeaponStyle.twinGauntlets;
     final leftForearmBatch = MeshBatcher();
-    addCuffedGauntletToBatch(leftForearmBatch, -1.0, powerGauntlet: isTwinGauntlets);
+    addCuffedGauntletToBatch(leftForearmBatch, -1.0);
     addStylizedGlovedFistToBatch(
       leftForearmBatch,
       -1.0,
       handOffset: vm.Vector3(0, -0.242, 0.002),
-      armoredKnuckles: isTwinGauntlets,
     );
     leftForearmBatch.flushInto(leftElbowPivot, prefix: 'l_forearm');
 
-    // ---- RIGHT ARM (Primary Weapon Arm!) ----
+    // ---- RIGHT ARM (Symmetrical gloved gauntlet at rest; morphs to Mega Buster when firing/charging) ----
     final rightArmPivot = Node(name: 'right_arm')..position = vm.Vector3(shoulderX, 0.358, 0.004);
     torsoPivot.add(rightArmPivot);
     attachSleekUpperArm(rightArmPivot, 1.0);
@@ -2253,460 +2085,176 @@ class NaviMeshBuilder {
     final rightElbowPivot = Node(name: 'right_elbow')..position = vm.Vector3(0, -0.225, 0);
     rightArmPivot.add(rightElbowPivot);
 
+    final rightHandNode = Node(name: 'right_hand');
+    rightElbowPivot.add(rightHandNode);
+    final rightForearmBatch = MeshBatcher();
+    addCuffedGauntletToBatch(rightForearmBatch, 1.0);
+    addStylizedGlovedFistToBatch(
+      rightForearmBatch,
+      1.0,
+      handOffset: vm.Vector3(0, -0.242, 0.002),
+    );
+    rightForearmBatch.flushInto(rightHandNode, prefix: 'r_forearm');
+
     final weaponNode = Node(name: 'weapon_rig')..position = vm.Vector3(0, -0.015, 0);
     rightElbowPivot.add(weaponNode);
-    final weaponBatch = MeshBatcher();
 
-    switch (profile.weapon) {
-      case WeaponStyle.plasmaBuster:
-        weaponBatch.add(
-          primaryMat,
-          SculptedGeometry.cuffCollarRaw(
-            radiusX: 0.062,
-            radiusZ: 0.064,
-            height: 0.068,
-            topFlare: 1.06,
-            grooveDepth: 0.006,
-            segments: 22,
-          ),
-          position: vm.Vector3(0, -0.032, 0),
-        );
-        weaponBatch.add(
-          darkMachinedMat,
-          SculptedGeometry.loftRaw(
-            const [
-              LoftRing(y: -0.352, rx: 0.056, rz: 0.058, superellipse: 2.3, hardEdge: true),
-              LoftRing(y: -0.300, rx: 0.068, rz: 0.070, superellipse: 2.2),
-              LoftRing(y: -0.200, rx: 0.078, rz: 0.080, superellipse: 2.2),
-              LoftRing(y: -0.115, rx: 0.074, rz: 0.076, superellipse: 2.2),
-              LoftRing(y: -0.062, rx: 0.058, rz: 0.060, superellipse: 2.1),
-            ],
-            segments: 24,
-          ),
-        );
-        final cowlRaw = SculptedGeometry.armorShellRaw(
-          radiusX: 0.088,
-          radiusZ: 0.090,
-          height: 0.258,
-          thickness: 0.013,
-          arcBottom: math.pi * 0.62,
-          arcMid: math.pi * 0.74,
-          arcTop: math.pi * 0.68,
-          bulgeMid: 0.012,
-          bottomScale: 0.76,
-          topScale: 0.80,
-          yBowBottom: -0.014,
-          yBowTop: 0.010,
-          centerRidge: 0.010,
-          arcSegments: 14,
-          heightSegments: 5,
-        );
-        for (final shroudAngle in [0.0, math.pi]) {
-          weaponBatch.add(
-            primaryMat,
-            cowlRaw,
-            position: vm.Vector3(0, -0.202, 0),
-            rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), shroudAngle),
-          );
-        }
-        weaponBatch.add(
-          darkMachinedMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.020,
-            height: 0.165,
-            depth: 0.026,
-            topWidthScale: 0.80,
-            bevel: 0.004,
-            superellipse: 2.8,
-            segments: 10,
-          ),
-          position: vm.Vector3(0, -0.185, 0.092),
-        );
-        weaponBatch.add(
-          titaniumJointMat,
-          SculptedGeometry.sweptBladeRaw(
-            length: 0.155,
-            rootChord: 0.032,
-            tipChord: 0.010,
-            thickness: 0.011,
-            sweepZ: 0.014,
-          ),
-          position: vm.Vector3(0, -0.108, 0.096),
-          rotation: vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi),
-        );
-        weaponBatch.add(
-          glowMat,
-          SculptedGeometry.sphereRaw(radius: 0.0085, segments: 8, rings: 6),
-          position: vm.Vector3(0, -0.264, 0.104),
-        );
-        final chamberRaw = SculptedGeometry.beveledPlateRaw(
-          width: 0.012,
-          height: 0.132,
-          depth: 0.028,
-          bevel: 0.003,
-          superellipse: 2.8,
-          segments: 8,
-        );
-        final filamentRaw = SculptedGeometry.beveledPlateRaw(
-          width: 0.006,
-          height: 0.114,
-          depth: 0.010,
-          bevel: 0.001,
-          segments: 8,
-        );
-        final louverRaw = SculptedGeometry.beveledPlateRaw(
-          width: 0.014,
-          height: 0.011,
-          depth: 0.044,
-          bevel: 0.002,
-          segments: 8,
-        );
-        for (final side in [-1.0, 1.0]) {
-          weaponBatch.add(glowMat, chamberRaw, position: vm.Vector3(side * 0.077, -0.198, 0));
-          weaponBatch.add(whiteCoreMat, filamentRaw, position: vm.Vector3(side * 0.082, -0.198, 0));
-          for (final ribY in [-0.154, -0.198, -0.242]) {
-            weaponBatch.add(titaniumJointMat, louverRaw, position: vm.Vector3(side * 0.082, ribY, 0));
-          }
-        }
-        weaponBatch.add(
-          secondaryMat,
-          SculptedGeometry.loftRaw(
-            const [
-              LoftRing(y: -0.368, rx: 0.058, rz: 0.060, superellipse: 2.2, hardEdge: true),
-              LoftRing(y: -0.352, rx: 0.069, rz: 0.071, superellipse: 2.2, hardEdge: true),
-              LoftRing(y: -0.334, rx: 0.066, rz: 0.068, superellipse: 2.2),
-            ],
-            segments: 22,
-          ),
-        );
-        weaponBatch.add(
-          titaniumJointMat,
-          SculptedGeometry.loftRaw(
-            const [
-              LoftRing(y: -0.380, rx: 0.050, rz: 0.052, superellipse: 2.15, hardEdge: true),
-              LoftRing(y: -0.356, rx: 0.053, rz: 0.055, superellipse: 2.15),
-            ],
-            segments: 20,
-          ),
-        );
-        weaponBatch.add(
-          darkMachinedMat,
-          SculptedGeometry.cylinderRaw(
-            bottomRadius: 0.043,
-            topRadius: 0.043,
-            height: 0.022,
-            radialSegments: 18,
-          ),
-          position: vm.Vector3(0, -0.371, 0),
-        );
-        weaponBatch.add(
-          glowMat,
-          SculptedGeometry.sphereRaw(radius: 0.036, segments: 14, rings: 10),
-          position: vm.Vector3(0, -0.373, 0),
-          scale: vm.Vector3(1.0, 0.48, 1.0),
-        );
-        weaponBatch.add(
-          whiteCoreMat,
-          SculptedGeometry.sphereRaw(radius: 0.020, segments: 10, rings: 8),
-          position: vm.Vector3(0, -0.379, 0),
-          scale: vm.Vector3(1.0, 0.40, 1.0),
-        );
-
-      case WeaponStyle.beamBlade:
-        addCuffedGauntletToBatch(weaponBatch, 1.0);
-        addStylizedGlovedFistToBatch(weaponBatch, 1.0, handOffset: vm.Vector3(0, -0.242, 0.002));
-
-        final hiltMat = _compose(
-          position: vm.Vector3(0.014, -0.220, 0.044),
-          rotation: vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.42),
-        );
-        weaponBatch.add(
-          darkMachinedMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.048,
-            height: 0.155,
-            depth: 0.046,
-            topWidthScale: 0.84,
-            bevel: 0.007,
-            superellipse: 2.8,
-            segments: 12,
-          ),
-          transform: hiltMat * _compose(position: vm.Vector3(0, 0.036, 0)),
-        );
-        weaponBatch.add(
-          primaryMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.036,
-            height: 0.125,
-            depth: 0.018,
-            topWidthScale: 0.80,
-            bevel: 0.004,
-            superellipse: 2.8,
-            segments: 10,
-          ),
-          transform: hiltMat * _compose(position: vm.Vector3(0, 0.042, 0.024)),
-        );
-        weaponBatch.add(
-          glowMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.010,
-            height: 0.088,
-            depth: 0.008,
-            bevel: 0.002,
-            segments: 8,
-          ),
-          transform: hiltMat * _compose(position: vm.Vector3(0, 0.044, 0.033)),
-        );
-        weaponBatch.add(
-          secondaryMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.056,
-            height: 0.034,
-            depth: 0.068,
-            bevel: 0.006,
-            superellipse: 2.8,
-            segments: 12,
-          ),
-          transform: hiltMat * _compose(position: vm.Vector3(0, -0.040, 0.002)),
-        );
-        final guardFinRaw = SculptedGeometry.beveledPlateRaw(
-          width: 0.010,
-          height: 0.095,
-          depth: 0.032,
-          topWidthScale: 0.65,
-          bevel: 0.003,
-          superellipse: 2.4,
-          segments: 8,
-        );
-        for (final side in [-1.0, 1.0]) {
-          weaponBatch.add(
-            titaniumJointMat,
-            guardFinRaw,
-            transform: hiltMat *
-                _compose(
-                  position: vm.Vector3(side * 0.022, -0.072, 0.004),
-                  rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), side * 0.10),
-                ),
-          );
-        }
-        weaponBatch.add(
-          secondaryMat,
-          SculptedGeometry.beveledPlateRaw(
-            width: 0.018,
-            height: 0.088,
-            depth: 0.022,
-            topWidthScale: 0.55,
-            bevel: 0.003,
-            segments: 8,
-          ),
-          transform: hiltMat * _compose(position: vm.Vector3(0, -0.076, -0.026)),
-        );
-        weaponBatch.add(
-          glowMat,
-          SculptedGeometry.sphereRaw(radius: 0.019, segments: 10, rings: 8),
-          transform: hiltMat * _compose(position: vm.Vector3(0, -0.056, 0.004)),
-        );
-        weaponBatch.add(
-          whiteCoreMat,
-          SculptedGeometry.sphereRaw(radius: 0.011, segments: 10, rings: 8),
-          transform: hiltMat * _compose(position: vm.Vector3(0, -0.060, 0.004)),
-        );
-
-        final bladeAuraMat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.34)
-          ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 1.25)
-          ..alphaMode = AlphaMode.blend
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.10;
-        final bladeMidMat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.84)
-          ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 1.58)
-          ..alphaMode = AlphaMode.blend
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.08;
-        glowMaterials
-          ..add(bladeAuraMat)
-          ..add(bladeMidMat);
-
-        final bladeRot = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi);
-        weaponBatch.add(
-          bladeAuraMat,
-          SculptedGeometry.cyberKatanaBladeRaw(
-            length: 0.50,
-            chord: 0.068,
-            thickness: 0.022,
-            gentleCurveZ: 0.024,
-          ),
-          transform: hiltMat * _compose(position: vm.Vector3(0, -0.048, 0.004), rotation: bladeRot),
-        );
-        weaponBatch.add(
-          bladeMidMat,
-          SculptedGeometry.cyberKatanaBladeRaw(
-            length: 0.485,
-            chord: 0.052,
-            thickness: 0.014,
-            gentleCurveZ: 0.022,
-          ),
-          transform: hiltMat * _compose(position: vm.Vector3(0, -0.050, 0.004), rotation: bladeRot),
-        );
-        weaponBatch.add(
-          whiteCoreMat,
-          SculptedGeometry.cyberKatanaBladeRaw(
-            length: 0.46,
-            chord: 0.026,
-            thickness: 0.008,
-            gentleCurveZ: 0.020,
-          ),
-          transform: hiltMat * _compose(position: vm.Vector3(0, -0.052, 0.004), rotation: bladeRot),
-        );
-
-      case WeaponStyle.twinGauntlets:
-        addCuffedGauntletToBatch(weaponBatch, 1.0, powerGauntlet: true);
-        addStylizedGlovedFistToBatch(
-          weaponBatch,
-          1.0,
-          handOffset: vm.Vector3(0, -0.242, 0.002),
-          armoredKnuckles: true,
-        );
-
-      case WeaponStyle.railCannon:
-        weaponBatch.add(
-          primaryMat,
-          SculptedGeometry.cuffCollarRaw(
-            radiusX: 0.062,
-            radiusZ: 0.064,
-            height: 0.068,
-            topFlare: 1.06,
-            grooveDepth: 0.006,
-            segments: 22,
-          ),
-          position: vm.Vector3(0, -0.032, 0),
-        );
-        weaponBatch.add(
-          darkMachinedMat,
-          SculptedGeometry.loftRaw(
-            const [
-              LoftRing(y: -0.228, rx: 0.060, rzFront: 0.070, rzBack: 0.068, superellipse: 2.6, hardEdge: true),
-              LoftRing(y: -0.140, rx: 0.072, rzFront: 0.082, rzBack: 0.080, superellipse: 2.5),
-              LoftRing(y: -0.064, rx: 0.058, rzFront: 0.062, rzBack: 0.062, superellipse: 2.2),
-            ],
-            segments: 22,
-          ),
-        );
-        final breechCowlRaw = SculptedGeometry.armorShellRaw(
-          radiusX: 0.080,
-          radiusZ: 0.088,
-          height: 0.155,
-          thickness: 0.011,
-          arcBottom: math.pi * 0.62,
-          arcMid: math.pi * 0.72,
-          arcTop: math.pi * 0.66,
-          bulgeMid: 0.009,
-          centerRidge: 0.009,
-          arcSegments: 14,
-          heightSegments: 4,
-        );
-        for (final angle in [0.0, math.pi]) {
-          weaponBatch.add(
-            primaryMat,
-            breechCowlRaw,
-            position: vm.Vector3(0, -0.148, 0),
-            rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), angle),
-          );
-        }
-        final capStripRaw = SculptedGeometry.beveledPlateRaw(
-          width: 0.010,
-          height: 0.095,
-          depth: 0.018,
-          bevel: 0.002,
-          segments: 8,
-        );
-        for (final side in [-1.0, 1.0]) {
-          weaponBatch.add(glowMat, capStripRaw, position: vm.Vector3(side * 0.072, -0.148, 0));
-        }
-        final guideRaw = SculptedGeometry.beveledPlateRaw(
-          width: 0.028,
-          height: 0.285,
-          depth: 0.012,
-          bevel: 0.002,
-          segments: 8,
-        );
-        final tipFinRaw = SculptedGeometry.beveledPlateRaw(
-          width: 0.044,
-          height: 0.052,
-          depth: 0.022,
-          topWidthScale: 0.78,
-          bevel: 0.005,
-          superellipse: 2.6,
-          segments: 10,
-        );
-        for (final dir in [-1.0, 1.0]) {
-          weaponBatch.add(
-            primaryMat,
-            SculptedGeometry.sweptBladeRaw(
-              length: 0.34,
-              rootChord: 0.062,
-              tipChord: 0.022,
-              thickness: 0.028,
-              sweepY: dir * 0.008,
-            ),
-            position: vm.Vector3(0, -0.162, dir * 0.052),
-            rotation: vm.Quaternion.euler(math.pi / 2, math.pi, 0),
-          );
-          weaponBatch.add(darkMachinedMat, guideRaw, position: vm.Vector3(0, -0.335, dir * 0.034));
-          weaponBatch.add(secondaryMat, tipFinRaw, position: vm.Vector3(0, -0.464, dir * 0.052));
-        }
-        final coilBridgeRaw = SculptedGeometry.beveledPlateRaw(
-          width: 0.092,
-          height: 0.020,
-          depth: 0.122,
-          bevel: 0.004,
-          superellipse: 2.8,
-          segments: 10,
-        );
-        final coilEdgeRaw = SculptedGeometry.beveledPlateRaw(
-          width: 0.098,
-          height: 0.007,
-          depth: 0.048,
-          bevel: 0.001,
-          segments: 8,
-        );
-        final coilNodeRaw = SculptedGeometry.sphereRaw(radius: 0.022, segments: 10, rings: 8);
-        for (final coilY in [-0.232, -0.324, -0.414]) {
-          weaponBatch.add(titaniumJointMat, coilBridgeRaw, position: vm.Vector3(0, coilY, 0));
-          weaponBatch.add(glowMat, coilEdgeRaw, position: vm.Vector3(0, coilY, 0));
-          weaponBatch.add(glowMat, coilNodeRaw, position: vm.Vector3(0, coilY, 0));
-        }
-        final railBeamMat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.72)
-          ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 1.40)
-          ..alphaMode = AlphaMode.blend
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.10;
-        glowMaterials.add(railBeamMat);
-
-        weaponBatch.add(
-          railBeamMat,
-          SculptedGeometry.cylinderRaw(
-            bottomRadius: 0.019,
-            topRadius: 0.015,
-            height: 0.34,
-            radialSegments: 14,
-          ),
-          position: vm.Vector3(0, -0.350, 0),
-        );
-        weaponBatch.add(
-          whiteCoreMat,
-          SculptedGeometry.cylinderRaw(
-            bottomRadius: 0.0085,
-            topRadius: 0.007,
-            height: 0.365,
-            radialSegments: 10,
-          ),
-          position: vm.Vector3(0, -0.356, 0),
-        );
+    final busterMorphNode = Node(name: 'buster_morph')..visible = false;
+    weaponNode.add(busterMorphNode);
+    final busterBatch = MeshBatcher();
+    busterBatch.add(
+      primaryMat,
+      SculptedGeometry.cuffCollarRaw(
+        radiusX: 0.062,
+        radiusZ: 0.064,
+        height: 0.068,
+        topFlare: 1.06,
+        grooveDepth: 0.006,
+        segments: 22,
+      ),
+      position: vm.Vector3(0, -0.032, 0),
+    );
+    busterBatch.add(
+      darkMachinedMat,
+      SculptedGeometry.loftRaw(
+        const [
+          LoftRing(y: -0.352, rx: 0.056, rz: 0.058, superellipse: 2.3, hardEdge: true),
+          LoftRing(y: -0.300, rx: 0.068, rz: 0.070, superellipse: 2.2),
+          LoftRing(y: -0.200, rx: 0.078, rz: 0.080, superellipse: 2.2),
+          LoftRing(y: -0.115, rx: 0.074, rz: 0.076, superellipse: 2.2),
+          LoftRing(y: -0.062, rx: 0.058, rz: 0.060, superellipse: 2.1),
+        ],
+        segments: 24,
+      ),
+    );
+    final cowlRaw = SculptedGeometry.armorShellRaw(
+      radiusX: 0.088,
+      radiusZ: 0.090,
+      height: 0.258,
+      thickness: 0.013,
+      arcBottom: math.pi * 0.62,
+      arcMid: math.pi * 0.74,
+      arcTop: math.pi * 0.68,
+      bulgeMid: 0.012,
+      bottomScale: 0.76,
+      topScale: 0.80,
+      yBowBottom: -0.014,
+      yBowTop: 0.010,
+      centerRidge: 0.010,
+      arcSegments: 14,
+      heightSegments: 5,
+    );
+    for (final shroudAngle in [0.0, math.pi]) {
+      busterBatch.add(
+        primaryMat,
+        cowlRaw,
+        position: vm.Vector3(0, -0.202, 0),
+        rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), shroudAngle),
+      );
     }
-    weaponBatch.flushInto(weaponNode, prefix: 'weapon');
+    busterBatch.add(
+      darkMachinedMat,
+      SculptedGeometry.beveledPlateRaw(
+        width: 0.020,
+        height: 0.165,
+        depth: 0.026,
+        topWidthScale: 0.80,
+        bevel: 0.004,
+        superellipse: 2.8,
+        segments: 10,
+      ),
+      position: vm.Vector3(0, -0.185, 0.092),
+    );
+    busterBatch.add(
+      titaniumJointMat,
+      SculptedGeometry.sweptBladeRaw(
+        length: 0.155,
+        rootChord: 0.032,
+        tipChord: 0.010,
+        thickness: 0.011,
+        sweepZ: 0.014,
+      ),
+      position: vm.Vector3(0, -0.108, 0.096),
+      rotation: vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi),
+    );
+    busterBatch.add(
+      glowMat,
+      SculptedGeometry.sphereRaw(radius: 0.0085, segments: 8, rings: 6),
+      position: vm.Vector3(0, -0.264, 0.104),
+    );
+    final chamberRaw = SculptedGeometry.beveledPlateRaw(
+      width: 0.012,
+      height: 0.132,
+      depth: 0.028,
+      bevel: 0.003,
+      superellipse: 2.8,
+      segments: 8,
+    );
+    final filamentRaw = SculptedGeometry.beveledPlateRaw(
+      width: 0.006,
+      height: 0.114,
+      depth: 0.010,
+      bevel: 0.001,
+      segments: 8,
+    );
+    final louverRaw = SculptedGeometry.beveledPlateRaw(
+      width: 0.014,
+      height: 0.011,
+      depth: 0.044,
+      bevel: 0.002,
+      segments: 8,
+    );
+    for (final side in [-1.0, 1.0]) {
+      busterBatch.add(glowMat, chamberRaw, position: vm.Vector3(side * 0.077, -0.198, 0));
+      busterBatch.add(whiteCoreMat, filamentRaw, position: vm.Vector3(side * 0.082, -0.198, 0));
+      for (final ribY in [-0.154, -0.198, -0.242]) {
+        busterBatch.add(titaniumJointMat, louverRaw, position: vm.Vector3(side * 0.082, ribY, 0));
+      }
+    }
+    busterBatch.add(
+      secondaryMat,
+      SculptedGeometry.loftRaw(
+        const [
+          LoftRing(y: -0.368, rx: 0.058, rz: 0.060, superellipse: 2.2, hardEdge: true),
+          LoftRing(y: -0.352, rx: 0.069, rz: 0.071, superellipse: 2.2, hardEdge: true),
+          LoftRing(y: -0.334, rx: 0.066, rz: 0.068, superellipse: 2.2),
+        ],
+        segments: 22,
+      ),
+    );
+    busterBatch.add(
+      titaniumJointMat,
+      SculptedGeometry.loftRaw(
+        const [
+          LoftRing(y: -0.380, rx: 0.050, rz: 0.052, superellipse: 2.15, hardEdge: true),
+          LoftRing(y: -0.356, rx: 0.053, rz: 0.055, superellipse: 2.15),
+        ],
+        segments: 20,
+      ),
+    );
+    busterBatch.add(
+      darkMachinedMat,
+      SculptedGeometry.cylinderRaw(
+        bottomRadius: 0.043,
+        topRadius: 0.043,
+        height: 0.022,
+        radialSegments: 18,
+      ),
+      position: vm.Vector3(0, -0.371, 0),
+    );
+    busterBatch.add(
+      glowMat,
+      SculptedGeometry.sphereRaw(radius: 0.036, segments: 14, rings: 10),
+      position: vm.Vector3(0, -0.373, 0),
+      scale: vm.Vector3(1.0, 0.48, 1.0),
+    );
+    busterBatch.add(
+      whiteCoreMat,
+      SculptedGeometry.sphereRaw(radius: 0.020, segments: 10, rings: 8),
+      position: vm.Vector3(0, -0.379, 0),
+      scale: vm.Vector3(1.0, 0.40, 1.0),
+    );
+    busterBatch.flushInto(busterMorphNode, prefix: 'buster');
 
     // =========================================================================
     // 4. COMPACT STYLIZED CYBER BACKPACK & FLOWING CLOTH CAPE / BACK MODULES
@@ -3157,6 +2705,8 @@ class NaviMeshBuilder {
       leftKneePivot: leftLeg.knee,
       rightLegPivot: rightLeg.hip,
       rightKneePivot: rightLeg.knee,
+      rightHandNode: rightHandNode,
+      busterMorphNode: busterMorphNode,
       weaponNode: weaponNode,
       backModuleNode: backModuleNode,
       barrierNode: barrierNode,

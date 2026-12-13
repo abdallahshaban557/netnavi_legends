@@ -57,18 +57,6 @@ enum ChassisStyle {
   final IconData icon;
 }
 
-enum WeaponStyle {
-  plasmaBuster('Plasma Buster', 'Iconic arm-mounted mega cannon', Icons.gps_fixed),
-  beamBlade('Beam Saber', 'High-frequency forearm plasma blade', Icons.flash_on),
-  twinGauntlets('Twin Gauntlets', 'Dual cyber-knuckle shock emitters', Icons.front_hand),
-  railCannon('Rail Cannon', 'Twin-rail long-barrel sniper rig', Icons.track_changes);
-
-  const WeaponStyle(this.label, this.description, this.icon);
-  final String label;
-  final String description;
-  final IconData icon;
-}
-
 enum BackModuleStyle {
   none('Streamlined', 'Clean minimalist backplate', Icons.remove_circle_outline),
   jetThrusters('Jet Thrusters', 'Twin angled plasma boosters', Icons.rocket_launch),
@@ -200,7 +188,6 @@ class NetNaviProfile {
     required this.operatorName,
     required this.helmet,
     required this.chassis,
-    required this.weapon,
     required this.backModule,
     required this.personality,
     required this.exAbility,
@@ -220,7 +207,6 @@ class NetNaviProfile {
   final String operatorName;
   final HelmetStyle helmet;
   final ChassisStyle chassis;
-  final WeaponStyle weapon;
   final BackModuleStyle backModule;
   final NaviPersonality personality;
   final ExAbility exAbility;
@@ -244,7 +230,6 @@ class NetNaviProfile {
     String? operatorName,
     HelmetStyle? helmet,
     ChassisStyle? chassis,
-    WeaponStyle? weapon,
     BackModuleStyle? backModule,
     NaviPersonality? personality,
     ExAbility? exAbility,
@@ -264,7 +249,6 @@ class NetNaviProfile {
       operatorName: operatorName ?? this.operatorName,
       helmet: helmet ?? this.helmet,
       chassis: chassis ?? this.chassis,
-      weapon: weapon ?? this.weapon,
       backModule: backModule ?? this.backModule,
       personality: personality ?? this.personality,
       exAbility: exAbility ?? this.exAbility,
@@ -286,7 +270,6 @@ class NetNaviProfile {
         'op': operatorName,
         'hl': helmet.index,
         'ch': chassis.index,
-        'wp': weapon.index,
         'bk': backModule.index,
         'ps': personality.index,
         'ex': exAbility.index,
@@ -317,7 +300,6 @@ class NetNaviProfile {
           : 'NetOp',
       helmet: enumAt(HelmetStyle.values, json['hl'], HelmetStyle.aeroFin),
       chassis: enumAt(ChassisStyle.values, json['ch'], ChassisStyle.striker),
-      weapon: enumAt(WeaponStyle.values, json['wp'], WeaponStyle.plasmaBuster),
       backModule: enumAt(BackModuleStyle.values, json['bk'], BackModuleStyle.jetThrusters),
       personality: enumAt(NaviPersonality.values, json['ps'], NaviPersonality.cheerful),
       exAbility: enumAt(ExAbility.values, json['ex'], ExAbility.plasmaOverdrive),
@@ -382,7 +364,6 @@ class NetNaviProfile {
         operatorName: 'NetOp',
         helmet: HelmetStyle.aeroFin,
         chassis: ChassisStyle.striker,
-        weapon: WeaponStyle.plasmaBuster,
         backModule: BackModuleStyle.jetThrusters,
         personality: NaviPersonality.cheerful,
         exAbility: ExAbility.plasmaOverdrive,
@@ -410,7 +391,6 @@ class NetNaviProfile {
           operatorName: 'NetOp',
           helmet: HelmetStyle.samuraiCrest,
           chassis: ChassisStyle.aegis,
-          weapon: WeaponStyle.beamBlade,
           backModule: BackModuleStyle.shieldCape,
           personality: NaviPersonality.stoic,
           exAbility: ExAbility.cyberSlash,
@@ -435,7 +415,6 @@ class NetNaviProfile {
           operatorName: 'NetOp',
           helmet: HelmetStyle.cyberVisor,
           chassis: ChassisStyle.phantom,
-          weapon: WeaponStyle.railCannon,
           backModule: BackModuleStyle.holoWings,
           personality: NaviPersonality.tactical,
           exAbility: ExAbility.voltStorm,

@@ -167,7 +167,7 @@ void main() {
         );
       }
 
-      // 2. Sweep every HelmetStyle, ChassisStyle, WeaponStyle, BackModuleStyle
+      // 2. Sweep every HelmetStyle, ChassisStyle, BackModuleStyle
       final base = NetNaviProfile.defaultStarter();
 
       HelmetStyle heaviestHelmet = HelmetStyle.values.first;
@@ -192,17 +192,6 @@ void main() {
         expect(d, lessThanOrEqualTo(charDrawBudget), reason: 'Chassis $c exceeded budget');
       }
 
-      WeaponStyle heaviestWeapon = WeaponStyle.values.first;
-      var maxWeaponDraws = -1;
-      for (final w in WeaponStyle.values) {
-        final d = _countDrawCalls(NaviMeshBuilder.build(base.copyWith(weapon: w)).root);
-        if (d > maxWeaponDraws) {
-          maxWeaponDraws = d;
-          heaviestWeapon = w;
-        }
-        expect(d, lessThanOrEqualTo(charDrawBudget), reason: 'Weapon $w exceeded budget');
-      }
-
       BackModuleStyle heaviestBack = BackModuleStyle.values.first;
       var maxBackDraws = -1;
       for (final b in BackModuleStyle.values) {
@@ -218,7 +207,6 @@ void main() {
       final worstProfile = base.copyWith(
         helmet: heaviestHelmet,
         chassis: heaviestChassis,
-        weapon: heaviestWeapon,
         backModule: heaviestBack,
       );
       final worstRig = NaviMeshBuilder.build(worstProfile);
@@ -227,7 +215,7 @@ void main() {
       final worstActive = _countDrawCalls(worstRig.root, visibleOnly: true);
       scorecard.worstComboLabel =
           '${heaviestHelmet.name} + ${heaviestChassis.name} + '
-          '${heaviestWeapon.name} + ${heaviestBack.name}';
+          '${heaviestBack.name}';
       scorecard.worstComboTotalDraws = worstTotal;
       scorecard.worstComboActiveDraws = worstActive;
 

@@ -196,7 +196,6 @@ class AppState extends ChangeNotifier {
       operatorName: activeNavi.operatorName,
       helmet: HelmetStyle.values[idx % HelmetStyle.values.length],
       chassis: ChassisStyle.values[idx % ChassisStyle.values.length],
-      weapon: WeaponStyle.values[idx % WeaponStyle.values.length],
       backModule: BackModuleStyle.values[(idx % (BackModuleStyle.values.length - 1)) + 1],
       personality: NaviPersonality.values[idx % NaviPersonality.values.length],
       exAbility: ExAbility.values[idx % ExAbility.values.length],

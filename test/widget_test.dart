@@ -9,7 +9,6 @@ void main() {
       operatorName: 'Lan',
       helmet: HelmetStyle.valkyrieCrown,
       chassis: ChassisStyle.techCore,
-      weapon: WeaponStyle.beamBlade,
       backModule: BackModuleStyle.holoWings,
       personality: NaviPersonality.rebel,
       exAbility: ExAbility.voltStorm,
@@ -26,7 +25,6 @@ void main() {
     expect(decoded.operatorName, 'Lan');
     expect(decoded.helmet, HelmetStyle.valkyrieCrown);
     expect(decoded.chassis, ChassisStyle.techCore);
-    expect(decoded.weapon, WeaponStyle.beamBlade);
     expect(decoded.backModule, BackModuleStyle.holoWings);
     expect(decoded.exAbility, ExAbility.voltStorm);
     expect(decoded.stats.maxHp, custom.stats.maxHp);

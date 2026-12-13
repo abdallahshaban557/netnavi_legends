@@ -475,23 +475,6 @@ class _NaviLabScreenState extends State<NaviLabScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Weapon Rig
-        _lookSectionCard(
-          icon: Icons.bolt,
-          title: 'ARM WEAPON RIG',
-          subtitle: 'Equip your primary forearm combat attachment',
-          child: _buildLookOptionGrid<WeaponStyle>(
-            items: WeaponStyle.values,
-            selected: navi.weapon,
-            iconOf: (w) => w.icon,
-            labelOf: (w) => w.label,
-            descriptionOf: (w) => w.description,
-            onSelect: (w) =>
-                widget.appState.updateActiveNavi(navi.copyWith(weapon: w)),
-          ),
-        ),
-        const SizedBox(height: 14),
-
         // Back Module
         _lookSectionCard(
           icon: Icons.rocket_launch,

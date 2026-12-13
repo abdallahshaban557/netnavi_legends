@@ -313,7 +313,7 @@ class AssistantScreen extends StatelessWidget {
               const SizedBox(height: 12),
               _infoRow('NetBattler Rank', '${appState.rank} (${appState.wins}W / ${appState.losses}L)'),
               _infoRow('Architecture', '${navi.helmet.label} • ${navi.chassis.label}'),
-              _infoRow('Armament', '${navi.weapon.label} • ${navi.backModule.label}'),
+              _infoRow('Back Module', navi.backModule.label),
               _infoRow('Core Stats', '${navi.stats.maxHp} HP • Buster ${navi.stats.busterDamage} / Chg ${navi.stats.chargeShotDamage}'),
               _infoRow('EX Ability', '${navi.exAbility.label} (PWR ${navi.exAbility.basePower})'),
               _infoRow('Personality', '${navi.personality.label} — ${navi.personality.description}'),

@@ -199,7 +199,7 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              '${active.chassis.label.toUpperCase()}  //  ${active.weapon.label.toUpperCase()}',
+                              '${active.chassis.label.toUpperCase()}  //  ${active.helmet.label.toUpperCase()}',
                               style: GameText.mono(10.5, color: Colors.white70),
                             ),
                           ],
@@ -442,7 +442,6 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
             children: [
               _specTag(active.helmet.icon, active.helmet.label),
               _specTag(active.chassis.icon, active.chassis.label),
-              _specTag(active.weapon.icon, active.weapon.label),
               _specTag(active.backModule.icon, active.backModule.label),
               _specTag(
                 active.exAbility.icon,
