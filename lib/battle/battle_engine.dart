@@ -253,11 +253,8 @@ class NetBattleEngine {
   final List<CombatPopup> popups = [];
   final math.Random _rng = math.Random();
 
-  // Shared GPU geometries reused across rapid-fire shots & VFX (avoids mid-fight GPU buffer uploads!)
-  late final Geometry _busterShotGeo = CapsuleGeometry(radius: 0.11, height: 0.24, radialSegments: 10);
-  late final Geometry _chargedShotGeo = SphereGeometry(radius: 0.28, segments: 16, rings: 12);
+  // Shared GPU geometry reused across rapid explosion bursts (avoids mid-fight GPU buffer uploads!)
   late final Geometry _explosionCoreGeo = SphereGeometry(radius: 0.42, segments: 14, rings: 10);
-  late final Geometry _columnFlashGeo = CylinderGeometry(bottomRadius: 0.42, topRadius: 0.20, height: 2.3, radialSegments: 14);
 
   double elapsed = 0.0;
   double customGauge = 0.55; // Fills to 1.0 in ~6.5s
@@ -418,18 +415,14 @@ class NetBattleEngine {
         : f.profile.stats.busterDamage;
     final color = f.profile.glowColor;
 
-    final mat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color)
-      ..emissiveFactor = colorToHdrVec4(color, intensity: charged ? 1.45 : 0.95);
-
-    final geo = charged ? _chargedShotGeo : _busterShotGeo;
-
-    final startX = CyberArenaStage.colToX(f.col) + dir * 0.45;
+    final startX = CyberArenaStage.colToX(f.col) + dir * 0.55;
     final startZ = CyberArenaStage.rowToZ(f.row);
 
-    final node = Node(mesh: Mesh(geo, mat))
-      ..position = vm.Vector3(startX, 0.96, startZ)
-      ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), math.pi / 2);
+    final node = BattleVfxBuilder.buildBusterShot(
+      color,
+      dir: dir,
+      charged: charged,
+    )..position = vm.Vector3(startX, 0.96, startZ);
     scene.add(node);
 
     _projectiles.add(
@@ -496,14 +489,15 @@ class NetBattleEngine {
       case ExAbility.plasmaOverdrive:
         f.busterRecoil = 1.0;
         for (var i = 0; i < 3; i++) {
-          final offset = i * 0.65;
-          final startX = CyberArenaStage.colToX(f.col) + dir * (0.4 + offset);
+          final offset = i * 0.72;
+          final startX = CyberArenaStage.colToX(f.col) + dir * (0.48 + offset);
           final startZ = CyberArenaStage.rowToZ(f.row);
-          final mat = PhysicallyBasedMaterial()
-            ..baseColorFactor = colorToLinearVec4(f.profile.glowColor)
-            ..emissiveFactor = colorToHdrVec4(f.profile.glowColor, intensity: 1.5);
-          final node = Node(mesh: Mesh(SphereGeometry(radius: 0.30, segments: 14, rings: 10), mat))
-            ..position = vm.Vector3(startX, 0.96, startZ);
+          final node = BattleVfxBuilder.buildBusterShot(
+            f.profile.glowColor,
+            dir: dir.toDouble(),
+            charged: true,
+            overdrive: true,
+          )..position = vm.Vector3(startX, 0.96, startZ);
           scene.add(node);
           _projectiles.add(
             _BattleProjectile(
@@ -1090,20 +1084,27 @@ class NetBattleEngine {
 
   void _spawnExplosionBurst(int row, int col, Color color) {
     final pos = CyberArenaStage.gridToWorld(row, col, y: 0.35);
-    final sphereMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.78)
+    final burst = Node(name: 'vfx_explosion_burst')..position = pos;
+    final outerMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.64)
       ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFAB00), intensity: 1.55)
       ..alphaMode = AlphaMode.blend;
-    final core = Node(mesh: Mesh(_explosionCoreGeo, sphereMat))
-      ..position = pos;
-    scene.add(core);
+    final innerMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(Colors.white, alphaOverride: 0.95)
+      ..emissiveFactor = colorToHdrVec4(Colors.white, intensity: 2.10);
+    burst.add(Node(mesh: Mesh(_explosionCoreGeo, outerMat)));
+    burst.add(
+      Node(mesh: Mesh(_explosionCoreGeo, innerMat))
+        ..scale = vm.Vector3.all(0.55),
+    );
+    scene.add(burst);
     _vfxList.add(
       _TransientVfx(
-        node: core,
-        life: 0.58,
-        maxLife: 0.58,
-        riseSpeed: 0.72,
-        expandRate: 1.7,
+        node: burst,
+        life: 0.54,
+        maxLife: 0.54,
+        riseSpeed: 0.62,
+        expandRate: 1.55,
         spinRate: 0.0,
       ),
     );
@@ -1129,22 +1130,17 @@ class NetBattleEngine {
   }
 
   void _spawnColumnFlash(int row, int col, Color color) {
-    final mat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.58)
-      ..emissiveFactor = colorToHdrVec4(color, intensity: 1.2)
-      ..alphaMode = AlphaMode.blend;
-    final node = Node(
-      mesh: Mesh(_columnFlashGeo, mat),
-    )..position = CyberArenaStage.gridToWorld(row, col, y: 1.25);
+    final node = BattleVfxBuilder.buildTileImpactFlare(color)
+      ..position = CyberArenaStage.gridToWorld(row, col, y: 0.16);
     scene.add(node);
     _vfxList.add(
       _TransientVfx(
         node: node,
-        life: 0.58,
-        maxLife: 0.58,
-        riseSpeed: 0.9,
-        expandRate: 0.55,
-        spinRate: 3.2,
+        life: 0.44,
+        maxLife: 0.44,
+        riseSpeed: 0.16,
+        expandRate: 0.30,
+        spinRate: 0.0,
       ),
     );
   }
