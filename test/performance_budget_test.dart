@@ -428,7 +428,9 @@ void main() {
           // Trigger KO deletion sequence around frame 460 so final ~140 frames
           // exercise the full 360-degree deletion bubble climax & dissipation!
           if (f == 460) {
+            engine.p1.stunTimer = 0.0;
             engine.p2.hp = 1;
+            engine.p2.invulnTimer = 0.0;
             engine.p2.barrierHp = 0;
             engine.p2.reflectorTimer = 0.0;
             engine.p1.chipQueue.insert(0, BattleChipCatalog.byId('elec_pulse'));

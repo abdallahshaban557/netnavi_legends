@@ -761,18 +761,18 @@ class NaviMeshBuilder {
     // single-lobe roughness/specular so glossy anime armor & gold trim still shine identically!
     final primaryMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(profile.primaryColor)
-      ..metallicFactor = (profile.metallic * 0.55).clamp(0.10, 0.52)
-      ..roughnessFactor = (kIsWeb ? profile.roughness * 0.80 : profile.roughness).clamp(0.14, 0.42)
-      ..specular = kIsWeb ? 0.72 : 0.50
-      ..clearcoat = kIsWeb ? 0.0 : 0.78
-      ..clearcoatRoughness = 0.10;
+      ..metallicFactor = (profile.metallic * 0.50).clamp(0.10, 0.48)
+      ..roughnessFactor = (kIsWeb ? profile.roughness * 0.92 : profile.roughness + 0.04).clamp(0.20, 0.46)
+      ..specular = kIsWeb ? 0.56 : 0.44
+      ..clearcoat = kIsWeb ? 0.0 : 0.38
+      ..clearcoatRoughness = 0.24;
 
     final primaryDeepMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(_scaleColor(profile.primaryColor, 0.50))
-      ..metallicFactor = (profile.metallic * 0.52).clamp(0.12, 0.50)
-      ..roughnessFactor = (profile.roughness + (kIsWeb ? 0.04 : 0.10)).clamp(0.20, 0.54)
-      ..clearcoat = kIsWeb ? 0.0 : 0.46
-      ..clearcoatRoughness = 0.20;
+      ..metallicFactor = (profile.metallic * 0.48).clamp(0.12, 0.46)
+      ..roughnessFactor = (profile.roughness + (kIsWeb ? 0.08 : 0.12)).clamp(0.24, 0.56)
+      ..clearcoat = kIsWeb ? 0.0 : 0.28
+      ..clearcoatRoughness = 0.28;
 
     final secondaryMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(profile.secondaryColor)
@@ -813,12 +813,13 @@ class NaviMeshBuilder {
       ..clearcoat = kIsWeb ? 0.0 : 0.34
       ..clearcoatRoughness = 0.14;
 
-    // Warm soft velvety anime skin (zero plastic shine)
+    // Warm luminous anime-figure skin (soft peach subsurface warmth keeps nose/cheek shadows warm apricot, never grey!)
     final faceSkinMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFFF6CBA8))
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFFFFD5B4))
       ..metallicFactor = 0.0
-      ..roughnessFactor = 0.64
-      ..specular = 0.24;
+      ..roughnessFactor = 0.70
+      ..specular = 0.14
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFFE69872), intensity: 0.085);
 
     final smokedGlassMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF0A162C))
@@ -1247,7 +1248,7 @@ class NaviMeshBuilder {
     // =========================================================================
     // 2. EXPRESSIVE ANIME HEAD, RECESSED CURVED EYES, SEAMLESS HELMET & SPIKES
     // =========================================================================
-    final headNode = Node(name: 'head')..position = vm.Vector3(0, 0.572, 0.008);
+    final headNode = Node(name: 'head')..position = vm.Vector3(0, 0.556, 0.008);
     torsoPivot.add(headNode);
     final headBatch = MeshBatcher();
 
@@ -1264,57 +1265,66 @@ class NaviMeshBuilder {
       ),
     );
 
-    // Smooth C1-continuous analytical anime head sculpt (22 dense rings, 0 extra draw calls!):
-    // silky rounded cheeks, gentle rounded chin curve, petite 2D-Gaussian anime nose (~8.5mm),
-    // smooth orbital eye sockets, and tucked upper forehead cleanly behind the brow & helmet dome.
+    // High-resolution C1-continuous analytical anime head sculpt (26 dense rings x 48 angular segments, 0 extra draw calls!):
+    // authentic Battle Network statue proportions (compact cute jaw/chin, 15.5mm sculpted anime nose with sloped bridge
+    // & underside shadow bevel, subtle philtrum/lip/chin contours, soft rounded cheeks & shallow orbital sockets).
     double smoothstep(double e0, double e1, double x) {
       final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
       return t * t * (3.0 - 2.0 * t);
     }
 
-    const headCenterY = 0.012;
-    const headRyDown = 0.119; // smooth chin pole at y = -0.107
-    const headRyUp = 0.122;   // smooth cranium pole at y = +0.134
+    const headCenterY = 0.010;
+    const headRyDown = 0.105; // compact youthful anime chin pole at y = -0.095
+    const headRyUp = 0.124;   // smooth cranium pole at y = +0.134
 
     LoftRing buildAnimeFaceRing(double y) {
       final ny = ((y - headCenterY) / (y < headCenterY ? headRyDown : headRyUp))
           .clamp(-0.992, 0.992);
       final sr = math.sqrt(math.max(0.0, 1.0 - ny * ny));
-      final pFront = ny < 0.0 ? 3.15 : 2.0;
+      final pFront = ny < 0.0 ? 2.95 : 2.0;
       final srFront =
           math.pow(math.max(0.0, 1.0 - math.pow(ny.abs(), pFront).toDouble()), 1.0 / pFront).toDouble();
-      final pX = ny < 0.0 ? 2.25 : 2.0;
+      final pX = ny < 0.0 ? 2.20 : 2.0;
       final srX =
           math.pow(math.max(0.0, 1.0 - math.pow(ny.abs(), pX).toDouble()), 1.0 / pX).toDouble();
 
-      final jaw = 1.0 - smoothstep(-0.95, 0.15, ny);
-      final foreheadTuck = smoothstep(0.018, 0.082, y);
+      final jaw = 1.0 - smoothstep(-0.94, 0.14, ny);
+      final foreheadTuck = smoothstep(0.032, 0.092, y);
 
-      final rx = 0.121 * srX * (1.0 - 0.18 * jaw * jaw);
+      final rx = 0.118 * srX * (1.0 - 0.27 * jaw * jaw);
       final rzFront =
-          0.116 * srFront * (1.0 - 0.08 * jaw * jaw) * (1.0 - 0.16 * foreheadTuck);
-      final rzBack = 0.118 * sr * (1.0 - 0.14 * jaw);
+          0.114 * srFront * (1.0 - 0.08 * jaw * jaw) * (1.0 - 0.14 * foreheadTuck);
+      final rzBack = 0.116 * sr * (1.0 - 0.16 * jaw);
       final zOffset =
-          0.002 + 0.014 * (1.0 - smoothstep(-0.82, 0.25, ny)) - 0.008 * foreheadTuck;
+          0.002 + 0.012 * (1.0 - smoothstep(-0.82, 0.24, ny)) - 0.007 * foreheadTuck;
 
-      // Precompute vertical Gaussian envelopes for this ring so vertex sampling is fast & silky-smooth
-      final dyEye = (y - (-0.008)) / 0.040;
+      // Vertical Gaussian envelopes: delicate cute sculpted anime nose with soft warm underside shadow (no harsh bar!)
+      final dyEye = (y - 0.002) / 0.042;
       final eyeEnv = math.exp(-dyEye * dyEye);
 
-      final dyNose = y - (-0.027);
-      final syNose = dyNose >= 0.0 ? 0.017 : 0.0105;
+      final dyNose = y - (-0.025);
+      final syNose = dyNose >= 0.0 ? 0.0185 : 0.0096;
       final noseEnv = math.exp(-(dyNose / syNose) * (dyNose / syNose));
 
-      final dyBridge = (y - (-0.004)) / 0.022;
+      final dyBridge = (y - (-0.006)) / 0.020;
       final bridgeEnv = math.exp(-dyBridge * dyBridge);
 
-      final dyLip = (y - (-0.058)) / 0.018;
-      final lipEnv = math.exp(-dyLip * dyLip);
+      final dyPhiltrum = (y - (-0.039)) / 0.0075;
+      final philtrumEnv = math.exp(-dyPhiltrum * dyPhiltrum);
 
-      final dyChin = (y - (-0.089)) / 0.015;
+      final dyUpperLip = (y - (-0.049)) / 0.0090;
+      final upperLipEnv = math.exp(-dyUpperLip * dyUpperLip);
+
+      final dyLowerLip = (y - (-0.061)) / 0.0090;
+      final lowerLipEnv = math.exp(-dyLowerLip * dyLowerLip);
+
+      final dyChinCleft = (y - (-0.070)) / 0.0080;
+      final chinCleftEnv = math.exp(-dyChinCleft * dyChinCleft);
+
+      final dyChin = (y - (-0.081)) / 0.013;
       final chinEnv = math.exp(-dyChin * dyChin);
 
-      final dyCheek = (y - (-0.050)) / 0.030;
+      final dyCheek = (y - (-0.036)) / 0.028;
       final cheekEnv = math.exp(-dyCheek * dyCheek);
 
       final invRz = 1.0 / math.max(0.045, rzFront);
@@ -1328,266 +1338,291 @@ class NaviMeshBuilder {
         superellipse: 2.02,
         contourFn: (theta) {
           final a = theta > math.pi ? theta - math.pi * 2.0 : theta;
-          if (a.abs() > 1.40) return 1.0;
+          if (a.abs() > 1.42) return 1.0;
 
-          final dL = (a - 0.44) / 0.30;
-          final dR = (a + 0.44) / 0.30;
+          final dL = (a - 0.39) / 0.29;
+          final dR = (a + 0.39) / 0.29;
           final eyeSocket = eyeEnv * (math.exp(-dL * dL) + math.exp(-dR * dR));
 
-          final aNose = a / 0.175;
+          final aNose = a / 0.115;
           final noseTip = noseEnv * math.exp(-aNose * aNose);
 
-          final aBridge = a / 0.130;
+          final aBridge = a / 0.095;
           final noseBridge = bridgeEnv * math.exp(-aBridge * aBridge);
 
-          final aLip = a / 0.40;
-          final lip = lipEnv * math.exp(-aLip * aLip);
+          final aPhil = a / 0.16;
+          final philtrum = philtrumEnv * math.exp(-aPhil * aPhil);
 
-          final aChin = a / 0.36;
+          final aLip = a / 0.34;
+          final upperLip = upperLipEnv * math.exp(-aLip * aLip);
+          final lowerLip = lowerLipEnv * math.exp(-aLip * aLip);
+
+          final aChin = a / 0.30;
+          final chinCleft = chinCleftEnv * math.exp(-aChin * aChin);
           final chin = chinEnv * math.exp(-aChin * aChin);
 
-          final cL = (a - 0.58) / 0.35;
-          final cR = (a + 0.58) / 0.35;
+          final cL = (a - 0.56) / 0.34;
+          final cR = (a + 0.56) / 0.34;
           final cheek = cheekEnv * (math.exp(-cL * cL) + math.exp(-cR * cR));
 
-          final deltaZ = -0.0085 * eyeSocket +
-              0.0086 * noseTip +
-              0.0024 * noseBridge +
-              0.0018 * lip +
-              0.0018 * chin +
-              0.0026 * cheek;
+          final deltaZ = -0.0034 * eyeSocket +
+              0.0132 * noseTip +
+              0.0040 * noseBridge -
+              0.0014 * philtrum +
+              0.0018 * upperLip +
+              0.0020 * lowerLip -
+              0.0014 * chinCleft +
+              0.0024 * chin +
+              0.0038 * cheek;
           return 1.0 + deltaZ * invRz;
         },
       );
     }
 
     const faceYs = <double>[
-      -0.105,
-      -0.100,
-      -0.094,
-      -0.086,
-      -0.077,
+      -0.093,
+      -0.088,
+      -0.082,
+      -0.075,
       -0.068,
-      -0.059,
+      -0.062,
+      -0.056,
       -0.050,
-      -0.042,
-      -0.035,
-      -0.028,
-      -0.021,
-      -0.013,
-      -0.004,
-      0.006,
-      0.016,
-      0.026,
-      0.036,
-      0.048,
+      -0.044,
+      -0.038,
+      -0.033,
+      -0.029,
+      -0.025,
+      -0.020,
+      -0.014,
+      -0.007,
+      0.001,
+      0.010,
+      0.020,
+      0.030,
+      0.040,
+      0.052,
       0.068,
-      0.096,
-      0.124,
+      0.088,
+      0.106,
+      0.122,
     ];
 
     headBatch.add(
       faceSkinMat,
       SculptedGeometry.loftRaw(
         [for (final y in faceYs) buildAnimeFaceRing(y)],
-        segments: 32,
+        segments: 48,
       ),
     );
 
-    // Delicate razor-flush anime smile crease (+0.5..1.1mm proud, embedded behind skin so zero side-profile U-hook!)
+    // Confident sleek anime smile crease (wider gentle MegaMan.EXE grin, cleanly spaced below nose!)
     final smileMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFFB07860))
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF8B523C))
       ..metallicFactor = 0.0
-      ..roughnessFactor = 0.80;
+      ..roughnessFactor = 0.85
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF6A3A28), intensity: 0.05);
     headBatch.add(
       smileMat,
       SculptedGeometry.curvedBandRaw(
-        radiusX: 0.092,
-        radiusZ: 0.1066,
+        radiusX: 0.088,
+        radiusZ: 0.1046,
         height: 0.0018,
-        thickness: 0.0020,
-        arcRadians: 0.26,
-        yCurveBow: -0.0022,
-        segments: 10,
+        thickness: 0.0018,
+        arcRadians: 0.48,
+        yCurveBow: -0.0026,
+        segments: 14,
       ),
-      position: vm.Vector3(0, -0.0565, 0.0140),
+      position: vm.Vector3(0, -0.0555, 0.0128),
     );
 
-    // Seamless glossy rounded aerodynamic helmet dome
+    // Bold, voluminous Battle Network helmet dome (cleanly tucked behind ear-caps so zero lower cheek tabs!)
     headBatch.add(
       primaryMat,
       SculptedGeometry.loftRaw(
         const [
-          LoftRing(y: -0.068, rx: 0.088, rzFront: 0.024, rzBack: 0.088, zOffset: -0.018, superellipse: 2.04),
-          LoftRing(y: -0.050, rx: 0.128, rzFront: 0.042, rzBack: 0.140, zOffset: -0.030, superellipse: 2.05, tiltZ: 0.014),
-          LoftRing(y: -0.004, rx: 0.140, rzFront: 0.072, rzBack: 0.156, zOffset: -0.024, superellipse: 2.05, tiltZ: 0.010),
-          LoftRing(y: 0.046, rx: 0.145, rzFront: 0.140, rzBack: 0.158, zOffset: -0.008, superellipse: 2.06, tiltZ: -0.006),
-          LoftRing(y: 0.096, rx: 0.143, rzFront: 0.140, rzBack: 0.156, zOffset: -0.010, superellipse: 2.05),
-          LoftRing(y: 0.145, rx: 0.120, rzFront: 0.118, rzBack: 0.135, zOffset: -0.012, superellipse: 2.04),
-          LoftRing(y: 0.182, rx: 0.076, rzFront: 0.078, rzBack: 0.093, zOffset: -0.014, superellipse: 2.02),
-          LoftRing(y: 0.200, rx: 0.030, rzFront: 0.034, rzBack: 0.042, zOffset: -0.015, superellipse: 2.0),
+          LoftRing(y: -0.054, rx: 0.086, rzFront: 0.018, rzBack: 0.094, zOffset: -0.022, superellipse: 2.04),
+          LoftRing(y: -0.032, rx: 0.126, rzFront: 0.034, rzBack: 0.148, zOffset: -0.030, superellipse: 2.05, tiltZ: 0.012),
+          LoftRing(y: 0.008, rx: 0.148, rzFront: 0.068, rzBack: 0.164, zOffset: -0.022, superellipse: 2.05, tiltZ: 0.008),
+          LoftRing(y: 0.046, rx: 0.155, rzFront: 0.141, rzBack: 0.168, zOffset: -0.007, superellipse: 2.06, tiltZ: -0.002),
+          LoftRing(y: 0.102, rx: 0.153, rzFront: 0.144, rzBack: 0.166, zOffset: -0.009, superellipse: 2.05),
+          LoftRing(y: 0.156, rx: 0.128, rzFront: 0.122, rzBack: 0.142, zOffset: -0.011, superellipse: 2.04),
+          LoftRing(y: 0.196, rx: 0.080, rzFront: 0.080, rzBack: 0.096, zOffset: -0.013, superellipse: 2.02),
+          LoftRing(y: 0.214, rx: 0.032, rzFront: 0.036, rzBack: 0.044, zOffset: -0.014, superellipse: 2.0),
         ],
-        segments: 30,
+        segments: 32,
       ),
     );
 
-    // Sleek flush integrated V-brow rim
-    headBatch.add(
-      primaryDeepMat,
-      SculptedGeometry.armorShellRaw(
-        radiusX: 0.144,
-        radiusZ: 0.140,
-        height: 0.022,
-        thickness: 0.005,
-        arcBottom: math.pi * 0.68,
-        arcMid: math.pi * 0.70,
-        arcTop: math.pi * 0.66,
-        bulgeMid: 0.0015,
-        yBowBottom: -0.014,
-        yBowTop: -0.005,
-        centerRidge: 0.004,
-        arcSegments: 16,
-        heightSegments: 3,
-      ),
-      position: vm.Vector3(0, 0.048, -0.004),
-    );
+    // Chiseled deep-navy central V-brow peak dipping sharply between the upper inner eyes (exact statue match!)
+    if (profile.helmet != HelmetStyle.cyberVisor) {
+      headBatch.add(
+        carbonUndersuitMat,
+        SculptedGeometry.armorShellRaw(
+          radiusX: 0.134,
+          radiusZ: 0.132,
+          height: 0.036,
+          thickness: 0.007,
+          arcBottom: 0.06,
+          arcMid: 0.38,
+          arcTop: 0.78,
+          bulgeMid: 0.001,
+          bottomScale: 0.94,
+          topScale: 1.05,
+          yBowBottom: -0.011,
+          yBowTop: 0.002,
+          centerRidge: 0.0025,
+          arcSegments: 14,
+          heightSegments: 4,
+        ),
+        position: vm.Vector3(0, 0.034, -0.004),
+      );
+    }
 
-    // Contrasting CENTRAL CROWN BAND cleanly proud over the entire dome front-to-back
+    // Iconic Battle Network FOREHEAD SHIELD RECTANGLE (bold contrasting block directly above dark V-brow!)
     headBatch.add(
       secondaryMat,
       SculptedGeometry.domeArchBandRaw(
-        radiusX: 0.149,
-        radiusY: 0.166,
-        radiusZFront: 0.145,
-        radiusZBack: 0.170,
+        radiusX: 0.158,
+        radiusY: 0.178,
+        radiusZFront: 0.148,
+        radiusZBack: 0.178,
+        thickness: 0.009,
+        centerLat: 0.0,
+        halfWidthStart: 0.230,
+        halfWidthMid: 0.230,
+        halfWidthEnd: 0.228,
+        phiStart: -1.52,
+        phiEnd: -1.14,
+        yCenterOffset: 0.042,
+        zCenterOffset: -0.009,
+        lengthSegments: 8,
+        widthSegments: 4,
+      ),
+    );
+
+    // Bold contrasting CENTRAL CROWN BAND cleanly separated by the blue forehead groove & arching over the dome!
+    headBatch.add(
+      secondaryMat,
+      SculptedGeometry.domeArchBandRaw(
+        radiusX: 0.158,
+        radiusY: 0.178,
+        radiusZFront: 0.148,
+        radiusZBack: 0.178,
         thickness: 0.010,
         centerLat: 0.0,
-        halfWidthStart: 0.180,
-        halfWidthMid: 0.190,
-        halfWidthEnd: 0.160,
-        phiStart: -1.14,
-        phiEnd: 1.24,
+        halfWidthStart: 0.228,
+        halfWidthMid: 0.215,
+        halfWidthEnd: 0.170,
+        phiStart: -0.96,
+        phiEnd: 1.26,
         yCenterOffset: 0.042,
-        zCenterOffset: -0.011,
+        zCenterOffset: -0.009,
         lengthSegments: 18,
         widthSegments: 4,
       ),
     );
 
-    // Forehead horizontal divider bar across the central crown band
-    headBatch.add(
-      primaryDeepMat,
-      SculptedGeometry.curvedBandRaw(
-        radiusX: 0.152,
-        radiusZ: 0.148,
-        height: 0.013,
-        thickness: 0.0045,
-        arcRadians: 0.35,
-        segments: 10,
-      ),
-      position: vm.Vector3(0, 0.104, -0.008),
-    );
-
-    // TWIN BOLD PARALLEL CURVED FRONT-TO-BACK STRIPE TRIMS cleanly proud over the dome
+    // TWIN BOLD RAISED BEVELED SIDE RIBS running all the way from the front brow edge over the dome!
     for (final side in [-1.0, 1.0]) {
       headBatch.add(
         suitStripeMat,
         SculptedGeometry.domeArchBandRaw(
-          radiusX: 0.150,
-          radiusY: 0.167,
-          radiusZFront: 0.145,
-          radiusZBack: 0.170,
-          thickness: 0.009,
-          centerLat: side * 0.43,
-          halfWidthStart: 0.070,
-          halfWidthMid: 0.074,
-          halfWidthEnd: 0.060,
-          phiStart: -1.12,
-          phiEnd: 1.18,
+          radiusX: 0.159,
+          radiusY: 0.179,
+          radiusZFront: 0.149,
+          radiusZBack: 0.179,
+          thickness: 0.011,
+          centerLat: side * 0.46,
+          halfWidthStart: 0.082,
+          halfWidthMid: 0.080,
+          halfWidthEnd: 0.064,
+          phiStart: -1.52,
+          phiEnd: 1.20,
           yCenterOffset: 0.042,
-          zCenterOffset: -0.011,
-          lengthSegments: 18,
+          zCenterOffset: -0.009,
+          lengthSegments: 20,
           widthSegments: 4,
         ),
       );
     }
 
-    // ---- CLEAN LARGE ROUNDED DUAL-TONE EAR-CAPS ON BOTH SIDES ----
+    // ---- LARGE SCULPTED ROUNDED DUAL-TONE EAR-CAPS FRAMING THE CHEEKS ----
     final earCollarRaw = SculptedGeometry.loftRaw(
       const [
-        LoftRing(y: -0.022, rx: 0.064, rz: 0.068, superellipse: 2.05),
-        LoftRing(y: 0.004, rx: 0.070, rz: 0.072, superellipse: 2.05),
-        LoftRing(y: 0.022, rx: 0.063, rz: 0.065, superellipse: 2.05),
-        LoftRing(y: 0.030, rx: 0.054, rz: 0.056, superellipse: 2.02),
+        LoftRing(y: -0.024, rx: 0.070, rz: 0.074, superellipse: 2.06),
+        LoftRing(y: 0.004, rx: 0.076, rz: 0.079, superellipse: 2.06),
+        LoftRing(y: 0.024, rx: 0.069, rz: 0.071, superellipse: 2.05),
+        LoftRing(y: 0.032, rx: 0.058, rz: 0.060, superellipse: 2.02),
       ],
-      segments: 22,
+      segments: 24,
     );
-    final earDomeRaw = SculptedGeometry.sphereRaw(radius: 0.052, segments: 16, rings: 10);
+    final earDomeRaw = SculptedGeometry.sphereRaw(radius: 0.056, segments: 18, rings: 10);
     final earTrimRaw = SculptedGeometry.torusRaw(
-      radius: 0.043,
-      tubeRadius: 0.0042,
-      radialSegments: 18,
+      radius: 0.048,
+      tubeRadius: 0.0045,
+      radialSegments: 20,
       tubularSegments: 8,
     );
     for (final side in [-1.0, 1.0]) {
       final earMat = _compose(
-        position: vm.Vector3(side * 0.138, 0.002, -0.008),
-        rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -side * math.pi / 2),
+        position: vm.Vector3(side * 0.137, 0.008, -0.005),
+        rotation: vm.Quaternion.euler(0, 0, -side * (math.pi / 2 + 0.10)),
       );
       headBatch.add(secondaryMat, earCollarRaw, transform: earMat);
       headBatch.add(
         primaryDeepMat,
         earDomeRaw,
         transform: earMat *
-            _compose(position: vm.Vector3(0, 0.022, 0), scale: vm.Vector3(1.0, 0.42, 1.0)),
+            _compose(position: vm.Vector3(0, 0.024, 0), scale: vm.Vector3(1.0, 0.42, 1.0)),
       );
       headBatch.add(
         suitStripeMat,
         earTrimRaw,
-        transform: earMat * _compose(position: vm.Vector3(0, 0.032, 0)),
+        transform: earMat * _compose(position: vm.Vector3(0, 0.034, 0)),
       );
     }
 
-    // ---- ICONIC SWEPT DARK ANIME HAIR SPIKES (merged into 1 hairFinMat draw call!) ----
+    // ---- ICONIC SWEPT-BACK DARK ANIME HAIR SPIKES (exact upward-swept statue silhouette!) ----
     for (final side in [-1.0, 1.0]) {
       headBatch.add(
         hairFinMat,
         SculptedGeometry.animeSpikeRaw(
-          length: 0.195,
-          baseRadiusX: 0.024,
+          length: 0.215,
+          baseRadiusX: 0.025,
           baseRadiusZ: 0.032,
-          curveX: side * 0.022,
-          curveZ: -0.018,
+          curveX: side * 0.018,
+          curveZ: -0.016,
           segments: 10,
         ),
-        position: vm.Vector3(side * 0.088, -0.024, -0.094),
-        rotation: vm.Quaternion.euler(side * 0.22, -1.14, -side * 0.78),
+        position: vm.Vector3(side * 0.088, -0.016, -0.104),
+        rotation: vm.Quaternion.euler(side * 0.18, -1.36, -side * 0.62),
       );
       headBatch.add(
         hairFinMat,
         SculptedGeometry.animeSpikeRaw(
-          length: 0.145,
+          length: 0.155,
           baseRadiusX: 0.019,
           baseRadiusZ: 0.024,
-          curveX: side * 0.016,
-          curveZ: -0.014,
+          curveX: side * 0.014,
+          curveZ: -0.012,
           segments: 10,
         ),
-        position: vm.Vector3(side * 0.082, -0.046, -0.096),
-        rotation: vm.Quaternion.euler(side * 0.20, -1.32, -side * 0.84),
+        position: vm.Vector3(side * 0.082, -0.038, -0.106),
+        rotation: vm.Quaternion.euler(side * 0.16, -1.48, -side * 0.72),
       );
     }
     headBatch.add(
       hairFinMat,
       SculptedGeometry.animeSpikeRaw(
-        length: 0.120,
+        length: 0.125,
         baseRadiusX: 0.022,
         baseRadiusZ: 0.020,
         curveZ: -0.014,
         segments: 10,
       ),
-      position: vm.Vector3(0, -0.042, -0.118),
-      rotation: vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -1.26),
+      position: vm.Vector3(0, -0.034, -0.128),
+      rotation: vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -1.38),
     );
 
     // ---- RECESSED CURVED GLOSSY ANIME EYES OR CYBER VISOR ----
@@ -1595,148 +1630,176 @@ class NaviMeshBuilder {
       headBatch.add(
         smokedGlassMat,
         SculptedGeometry.armorShellRaw(
-          radiusX: 0.130,
-          radiusZ: 0.136,
+          radiusX: 0.134,
+          radiusZ: 0.142,
           height: 0.062,
           thickness: 0.010,
           arcBottom: math.pi * 0.68,
           arcMid: math.pi * 0.74,
           arcTop: math.pi * 0.72,
-          bulgeMid: 0.008,
-          yBowBottom: -0.012,
-          yBowTop: -0.006,
-          centerRidge: 0.010,
+          bulgeMid: 0.006,
+          yBowBottom: -0.010,
+          yBowTop: -0.004,
+          centerRidge: 0.003,
           arcSegments: 16,
           heightSegments: 5,
         ),
-        position: vm.Vector3(0, -0.002, 0.002),
+        position: vm.Vector3(0, 0.002, 0.002),
       );
       headBatch.add(
         glowMat,
         SculptedGeometry.curvedBandRaw(
-          radiusX: 0.132,
-          radiusZ: 0.139,
-          height: 0.015,
-          thickness: 0.005,
+          radiusX: 0.140,
+          radiusZ: 0.151,
+          height: 0.014,
+          thickness: 0.0045,
           arcRadians: math.pi * 0.56,
-          yCurveBow: -0.008,
+          yCurveBow: -0.006,
           segments: 18,
         ),
-        position: vm.Vector3(0, -0.002, 0.004),
+        position: vm.Vector3(0, 0.002, 0.006),
       );
     } else {
       final scleraMat = PhysicallyBasedMaterial()
-        ..baseColorFactor = colorToLinearVec4(const Color(0xFFFBFCFF))
+        ..baseColorFactor = colorToLinearVec4(const Color(0xFFFCFDFF))
         ..metallicFactor = 0.0
-        ..roughnessFactor = 0.10
-        ..clearcoat = kIsWeb ? 0.0 : 0.85
-        ..clearcoatRoughness = 0.06;
+        ..roughnessFactor = 0.22
+        ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFF8F2), intensity: 0.10);
 
       final irisMat = PhysicallyBasedMaterial()
-        ..baseColorFactor = colorToLinearVec4(profile.glowColor)
+        ..baseColorFactor = colorToLinearVec4(_scaleColor(profile.glowColor, 0.62))
         ..metallicFactor = 0.04
-        ..roughnessFactor = 0.08
-        ..clearcoat = kIsWeb ? 0.0 : 0.96
-        ..clearcoatRoughness = 0.04
-        ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.42);
+        ..roughnessFactor = 0.14
+        ..clearcoat = kIsWeb ? 0.0 : 0.65
+        ..clearcoatRoughness = 0.12
+        ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.18);
       glowMaterials.add(irisMat);
 
       final pupilMat = PhysicallyBasedMaterial()
-        ..baseColorFactor = colorToLinearVec4(const Color(0xFF070C18))
-        ..metallicFactor = 0.05
-        ..roughnessFactor = 0.06
-        ..clearcoat = kIsWeb ? 0.0 : 0.96
-        ..clearcoatRoughness = 0.04;
+        ..baseColorFactor = colorToLinearVec4(const Color(0xFF0A1422))
+        ..metallicFactor = 0.04
+        ..roughnessFactor = 0.12
+        ..clearcoat = kIsWeb ? 0.0 : 0.65
+        ..clearcoatRoughness = 0.12;
 
       final lashMat = PhysicallyBasedMaterial()
-        ..baseColorFactor = colorToLinearVec4(const Color(0xFF131626))
-        ..metallicFactor = 0.04
-        ..roughnessFactor = 0.48;
+        ..baseColorFactor = colorToLinearVec4(const Color(0xFF121524))
+        ..metallicFactor = 0.02
+        ..roughnessFactor = 0.60;
 
+      // Multi-layered 4-tone Battle Network anime eyes: crisp outer sclera crescent, bold dark iris rim,
+      // rich saturated mid-iris, luminous lower-iris bounce crescent, tall pupil, crisp visible upper eyelash & catchlights!
       final scleraRaw = SculptedGeometry.curvedOvalPatchRaw(
-        radiusX: 0.029,
-        radiusY: 0.033,
+        radiusX: 0.0335,
+        radiusY: 0.0385,
         curveRadiusX: 0.104,
-        curveRadiusY: 0.165,
+        curveRadiusY: 0.158,
         rings: 3,
         segments: 18,
       );
-      final irisRaw = SculptedGeometry.curvedOvalPatchRaw(
-        radiusX: 0.0225,
-        radiusY: 0.0275,
+      final irisLimbalRaw = SculptedGeometry.curvedOvalPatchRaw(
+        radiusX: 0.0246,
+        radiusY: 0.0342,
         curveRadiusX: 0.102,
-        curveRadiusY: 0.162,
+        curveRadiusY: 0.156,
         rings: 3,
         segments: 16,
       );
-      final pupilRaw = SculptedGeometry.curvedOvalPatchRaw(
-        radiusX: 0.0122,
-        radiusY: 0.0152,
+      final irisRaw = SculptedGeometry.curvedOvalPatchRaw(
+        radiusX: 0.0218,
+        radiusY: 0.0310,
+        curveRadiusX: 0.101,
+        curveRadiusY: 0.155,
+        rings: 3,
+        segments: 16,
+      );
+      final irisLowerGlowRaw = SculptedGeometry.curvedOvalPatchRaw(
+        radiusX: 0.0132,
+        radiusY: 0.0082,
         curveRadiusX: 0.100,
-        curveRadiusY: 0.160,
+        curveRadiusY: 0.154,
+        rings: 2,
+        segments: 12,
+      );
+      final pupilRaw = SculptedGeometry.curvedOvalPatchRaw(
+        radiusX: 0.0114,
+        radiusY: 0.0195,
+        curveRadiusX: 0.099,
+        curveRadiusY: 0.153,
         rings: 2,
         segments: 14,
       );
       final catchPrimaryRaw = SculptedGeometry.curvedOvalPatchRaw(
-        radiusX: 0.0066,
-        radiusY: 0.0078,
-        curveRadiusX: 0.098,
-        curveRadiusY: 0.155,
+        radiusX: 0.0064,
+        radiusY: 0.0098,
+        curveRadiusX: 0.097,
+        curveRadiusY: 0.150,
         rings: 1,
         segments: 8,
       );
       final catchSecondaryRaw = SculptedGeometry.curvedOvalPatchRaw(
-        radiusX: 0.0035,
-        radiusY: 0.0039,
-        curveRadiusX: 0.098,
-        curveRadiusY: 0.155,
+        radiusX: 0.0030,
+        radiusY: 0.0038,
+        curveRadiusX: 0.097,
+        curveRadiusY: 0.150,
         rings: 1,
         segments: 8,
       );
       final lashRaw = SculptedGeometry.curvedBandRaw(
-        radiusX: 0.031,
-        radiusZ: 0.016,
-        height: 0.0058,
-        thickness: 0.0030,
+        radiusX: 0.0345,
+        radiusZ: 0.0195,
+        height: 0.0065,
+        thickness: 0.0040,
         arcRadians: math.pi * 0.88,
-        yCurveBow: 0.0075,
-        segments: 12,
+        yCurveBow: 0.0065,
+        segments: 14,
       );
 
       for (final side in [-1.0, 1.0]) {
         final eyeMat = _compose(
-          position: vm.Vector3(side * 0.0475, -0.004, 0.1112),
-          rotation: vm.Quaternion.euler(side * 0.42, -0.075, -side * 0.04),
+          position: vm.Vector3(side * 0.0432, 0.000, 0.1112),
+          rotation: vm.Quaternion.euler(side * 0.39, -0.045, -side * 0.04),
         );
         headBatch.add(scleraMat, scleraRaw, transform: eyeMat);
         headBatch.add(
+          pupilMat,
+          irisLimbalRaw,
+          transform: eyeMat * _compose(position: vm.Vector3(-side * 0.0056, 0.0012, 0.0008)),
+        );
+        headBatch.add(
           irisMat,
           irisRaw,
-          transform: eyeMat * _compose(position: vm.Vector3(-side * 0.0030, -0.001, 0.0012)),
+          transform: eyeMat * _compose(position: vm.Vector3(-side * 0.0056, 0.0012, 0.0015)),
+        );
+        headBatch.add(
+          glowMat,
+          irisLowerGlowRaw,
+          transform: eyeMat * _compose(position: vm.Vector3(-side * 0.0056, -0.0142, 0.0019)),
         );
         headBatch.add(
           pupilMat,
           pupilRaw,
-          transform: eyeMat * _compose(position: vm.Vector3(-side * 0.0030, 0.0005, 0.0022)),
+          transform: eyeMat * _compose(position: vm.Vector3(-side * 0.0056, 0.0024, 0.0023)),
         );
+        // Clearly visible crisp dark upper eyelash curve hugging the top arch of each eye!
         headBatch.add(
           lashMat,
           lashRaw,
           transform: eyeMat *
               _compose(
-                position: vm.Vector3(0, 0.0265, -0.0145),
-                rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -side * 0.06),
+                position: vm.Vector3(side * 0.0015, 0.0250, -0.0145),
+                rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -side * 0.11),
               ),
         );
         headBatch.add(
           whiteCoreMat,
           catchPrimaryRaw,
-          transform: eyeMat * _compose(position: vm.Vector3(side * 0.0085, 0.012, 0.0034)),
+          transform: eyeMat * _compose(position: vm.Vector3(-0.0092, 0.0122, 0.0033)),
         );
         headBatch.add(
           whiteCoreMat,
           catchSecondaryRaw,
-          transform: eyeMat * _compose(position: vm.Vector3(-side * 0.0075, -0.0095, 0.0032)),
+          transform: eyeMat * _compose(position: vm.Vector3(0.0056, -0.0118, 0.0032)),
         );
       }
     }
@@ -1883,8 +1946,8 @@ class NaviMeshBuilder {
       const [
         LoftRing(y: -0.228, rx: 0.034, rzFront: 0.037, rzBack: 0.036, superellipse: 2.05),
         LoftRing(y: -0.155, rx: 0.039, rzFront: 0.044, rzBack: 0.042, zOffset: 0.002, superellipse: 2.05),
-        LoftRing(y: -0.068, rx: 0.044, rzFront: 0.047, rzBack: 0.045, superellipse: 2.05),
-        LoftRing(y: 0.006, rx: 0.043, rzFront: 0.045, rzBack: 0.044, superellipse: 2.05),
+        LoftRing(y: -0.072, rx: 0.042, rzFront: 0.045, rzBack: 0.043, superellipse: 2.05),
+        LoftRing(y: -0.008, rx: 0.038, rzFront: 0.040, rzBack: 0.039, superellipse: 2.05),
       ],
       segments: 20,
     );
@@ -1898,26 +1961,26 @@ class NaviMeshBuilder {
           [
             LoftRing(
               y: -0.072 * capScale,
-              rx: 0.046 * capScale,
-              rzFront: 0.048 * capScale,
-              rzBack: 0.047 * capScale,
+              rx: 0.049 * capScale,
+              rzFront: 0.051 * capScale,
+              rzBack: 0.050 * capScale,
               xOffset: side * 0.002,
               superellipse: 2.08,
-              tiltX: -side * 0.012,
+              tiltX: -side * 0.010,
             ),
             LoftRing(
-              y: -0.030 * capScale,
-              rx: 0.050 * capScale,
-              rzFront: 0.052 * capScale,
-              rzBack: 0.050 * capScale,
+              y: -0.028 * capScale,
+              rx: 0.054 * capScale,
+              rzFront: 0.056 * capScale,
+              rzBack: 0.054 * capScale,
               xOffset: side * 0.001,
               superellipse: 2.08,
-              tiltX: -side * 0.014,
+              tiltX: -side * 0.011,
             ),
             LoftRing(
-              y: 0.012 * capScale,
-              rx: 0.048 * capScale,
-              rzFront: 0.048 * capScale,
+              y: 0.016 * capScale,
+              rx: 0.052 * capScale,
+              rzFront: 0.052 * capScale,
               rzBack: 0.046 * capScale,
               xOffset: -side * 0.010,
               superellipse: 2.06,

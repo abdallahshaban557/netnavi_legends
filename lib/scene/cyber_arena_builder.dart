@@ -708,35 +708,33 @@ class NaviStudioStage {
       vignetteIntensity: 0.22,
       ambientOcclusionEnabled: !kIsWeb,
       ambientOcclusionMethod: AmbientOcclusionMethod.groundTruth,
-      ambientOcclusionRadius: 0.25,
-      ambientOcclusionIntensity: 0.95,
-      ambientOcclusionPower: 1.40,
-      ambientOcclusionDirectLightAffect: 0.28,
-      ambientOcclusionMultiBounce: 0.52,
+      ambientOcclusionRadius: 0.16,
+      ambientOcclusionIntensity: 0.48,
+      ambientOcclusionPower: 1.25,
+      ambientOcclusionDirectLightAffect: 0.16,
+      ambientOcclusionMultiBounce: 0.65,
     );
 
-    // 1. Sculpting studio key light (full 2048px cascades on native; lightweight grounded contact disc on WebGL2)
+    // 1. Sculptural 35-deg front-3/4 portrait key light (carves clean soft nose/lip/chin/cheek form without blacking out eyes!)
     scene.directionalLight = DirectionalLight(
-      direction: vm.Vector3(-0.48, -0.76, 0.44),
-      color: vm.Vector3(1.0, 0.97, 0.93),
-      intensity: kIsWeb ? 3.20 : 3.05,
+      direction: vm.Vector3(-0.38, -0.58, 0.72).normalized(),
+      color: vm.Vector3(1.0, 0.98, 0.94),
+      intensity: kIsWeb ? 3.05 : 2.90,
       castsShadow: !kIsWeb,
       shadowCascadeCount: 2,
       shadowMaxDistance: 9.0,
       shadowMapResolution: 2048,
-      shadowDepthBias: 0.006,
-      shadowNormalBias: 0.012,
-      shadowSoftness: 0.06,
+      shadowDepthBias: 0.008,
+      shadowNormalBias: 0.016,
+      shadowSoftness: 0.08,
       shadowFilter: DirectionalShadowFilter.bilinearPcf,
-      shadowAmbientStrength: 0.44,
-      contactShadows: !kIsWeb,
-      contactShadowDistance: 0.22,
+      shadowAmbientStrength: 0.50,
+      contactShadows: false,
     );
 
-    // 2 & 3. Studio key-specular & cool fill lights: LTC RectAreaLight softboxes on native;
-    // wide-radius studio PointLights on WebGL2 for identical 3:1 highlights at a fraction of ALU cost.
-    final keySoftboxPos = vm.Vector3(2.4, 2.05, -2.1);
-    final fillSoftboxPos = vm.Vector3(-2.6, 1.45, -1.8);
+    // 2 & 3. Broad studio key & restrained cool-neutral fill (preserves warm 3D sculptural shading across nose & cheeks)
+    final keySoftboxPos = vm.Vector3(2.4, 2.15, -2.25);
+    final fillSoftboxPos = vm.Vector3(-2.5, 1.55, -2.15);
     if (kIsWeb) {
       scene.add(
         Node(name: 'studio_key_specular')
@@ -744,11 +742,11 @@ class NaviStudioStage {
           ..addComponent(
             PointLightComponent(
               PointLight(
-                color: vm.Vector3(1.0, 0.97, 0.94),
-                intensity: 4.4,
-                range: 9.5,
-                falloffExponent: 1.50,
-                radius: 0.65,
+                color: vm.Vector3(1.0, 0.98, 0.94),
+                intensity: 3.6,
+                range: 10.5,
+                falloffExponent: 1.45,
+                radius: 1.15,
               ),
             ),
           ),
@@ -759,11 +757,11 @@ class NaviStudioStage {
           ..addComponent(
             PointLightComponent(
               PointLight(
-                color: vm.Vector3(0.64, 0.82, 1.0),
-                intensity: 2.35,
-                range: 10.0,
-                falloffExponent: 1.50,
-                radius: 0.70,
+                color: vm.Vector3(0.98, 0.93, 0.88),
+                intensity: 2.05,
+                range: 11.0,
+                falloffExponent: 1.45,
+                radius: 1.25,
               ),
             ),
           ),
@@ -772,15 +770,15 @@ class NaviStudioStage {
       scene.add(
         Node(name: 'studio_key_softbox')
           ..position = keySoftboxPos
-          ..rotation = _aimLocalZ(keySoftboxPos, vm.Vector3(0.0, 1.0, 0.0))
+          ..rotation = _aimLocalZ(keySoftboxPos, vm.Vector3(0.0, 1.05, 0.0))
           ..addComponent(
             RectAreaLightComponent(
               RectAreaLight(
-                color: vm.Vector3(1.0, 0.97, 0.94),
-                intensity: 4.5,
-                width: 1.4,
-                height: 2.4,
-                range: 9.0,
+                color: vm.Vector3(1.0, 0.98, 0.94),
+                intensity: 3.6,
+                width: 2.2,
+                height: 2.8,
+                range: 10.0,
               ),
             ),
           ),
@@ -788,28 +786,28 @@ class NaviStudioStage {
       scene.add(
         Node(name: 'studio_fill_softbox')
           ..position = fillSoftboxPos
-          ..rotation = _aimLocalZ(fillSoftboxPos, vm.Vector3(0.0, 0.95, 0.0))
+          ..rotation = _aimLocalZ(fillSoftboxPos, vm.Vector3(0.0, 1.05, 0.0))
           ..addComponent(
             RectAreaLightComponent(
               RectAreaLight(
-                color: vm.Vector3(0.64, 0.82, 1.0),
-                intensity: 2.15,
-                width: 1.8,
-                height: 2.2,
-                range: 9.5,
+                color: vm.Vector3(0.98, 0.93, 0.88),
+                intensity: 2.05,
+                width: 2.4,
+                height: 2.6,
+                range: 10.5,
               ),
             ),
           ),
       );
     }
 
-    // 4. Crisp accent-tinted back-rim light carving helmet dome, hair spikes, cape & weapons
+    // 4. Broad accent-tinted back-rim light carving helmet dome, hair spikes & cape without harsh pin-dots
     final accentLight = PointLight(
       color: _rimLightColor(accentColor),
-      intensity: 5.8,
-      range: 10.0,
+      intensity: 4.8,
+      range: 10.5,
       falloffExponent: 1.50,
-      radius: 0.30,
+      radius: 0.85,
     );
     scene.add(
       Node(name: 'studio_rim_light')
