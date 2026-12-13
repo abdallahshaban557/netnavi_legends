@@ -264,8 +264,13 @@ class NetBattleEngine {
   final List<CombatPopup> popups = [];
   final math.Random _rng = math.Random();
 
-  // Shared GPU geometry reused across rapid explosion bursts (avoids mid-fight GPU buffer uploads!)
+  // Shared GPU geometry & materials reused across rapid explosion bursts (avoids mid-fight GPU uploads!)
   late final Geometry _explosionCoreGeo = SphereGeometry(radius: 0.42, segments: 14, rings: 10);
+  late final PhysicallyBasedMaterial _explosionInnerMat = PhysicallyBasedMaterial()
+    ..baseColorFactor = colorToLinearVec4(Colors.white, alphaOverride: 0.95)
+    ..emissiveFactor = colorToHdrVec4(Colors.white, intensity: 2.10);
+  final Map<int, PhysicallyBasedMaterial> _explosionOuterMats = {};
+  bool _hasPanelWarnings = false;
 
   static const double deletionDuration = 1.85;
 
@@ -1137,16 +1142,16 @@ class NetBattleEngine {
   void _spawnExplosionBurst(int row, int col, Color color) {
     final pos = CyberArenaStage.gridToWorld(row, col, y: 0.35);
     final burst = Node(name: 'vfx_explosion_burst')..position = pos;
-    final outerMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.64)
-      ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFAB00), intensity: 1.55)
-      ..alphaMode = AlphaMode.blend;
-    final innerMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(Colors.white, alphaOverride: 0.95)
-      ..emissiveFactor = colorToHdrVec4(Colors.white, intensity: 2.10);
+    final outerMat = _explosionOuterMats.putIfAbsent(
+      color.toARGB32(),
+      () => PhysicallyBasedMaterial()
+        ..baseColorFactor = colorToLinearVec4(color, alphaOverride: 0.64)
+        ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFAB00), intensity: 1.55)
+        ..alphaMode = AlphaMode.blend,
+    );
     burst.add(Node(mesh: Mesh(_explosionCoreGeo, outerMat)));
     burst.add(
-      Node(mesh: Mesh(_explosionCoreGeo, innerMat))
+      Node(mesh: Mesh(_explosionCoreGeo, _explosionInnerMat))
         ..scale = vm.Vector3.all(0.55),
     );
     scene.add(burst);
@@ -1616,12 +1621,25 @@ class NetBattleEngine {
   }
 
   void _updateDelayedStrikes(double dt) {
+    if (_delayedStrikes.isEmpty) {
+      if (_hasPanelWarnings) {
+        for (var r = 0; r < CyberArenaStage.rows; r++) {
+          for (var c = 0; c < CyberArenaStage.cols; c++) {
+            _panelWarnings[r][c] = 0.0;
+          }
+        }
+        _hasPanelWarnings = false;
+      }
+      return;
+    }
+
     // Reset panel warnings before accumulating active strike telegraphs
     for (var r = 0; r < CyberArenaStage.rows; r++) {
       for (var c = 0; c < CyberArenaStage.cols; c++) {
         _panelWarnings[r][c] = 0.0;
       }
     }
+    _hasPanelWarnings = true;
 
     for (var i = _delayedStrikes.length - 1; i >= 0; i--) {
       final s = _delayedStrikes[i];

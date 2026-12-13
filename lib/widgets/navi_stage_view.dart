@@ -50,6 +50,12 @@ class _NaviStageViewState extends State<NaviStageView> {
   NaviRig? _rig;
   NaviRig? _exitingRig;
 
+  // Small LRU cache of built NaviRigs keyed by visual signature so cycling
+  // between Aero/Crimson/Phantom in Character Select is instant (0ms rebuild &
+  // zero GPU buffer re-uploads; flutter_scene retains GPU buffers on unmount).
+  final Map<String, NaviRig> _rigCache = {};
+  static const int _maxCachedRigs = 4;
+
   // 3D swipe-away / slide-in transition state
   double _transitionProgress = 1.0;
   static const double _transitionDuration = 0.36;
@@ -99,8 +105,48 @@ class _NaviStageViewState extends State<NaviStageView> {
     }
   }
 
+  NaviRig _obtainRig(NetNaviProfile profile) {
+    final sig = _visualSignature(profile);
+    final cached = _rigCache.remove(sig);
+    if (cached != null) {
+      // Promote to most-recently-used and restore full visibility cleanly
+      _rigCache[sig] = cached;
+      cached.root.visible = true;
+      cached.bodyPivot.visible = true;
+      cached.baseRingNode.visible = true;
+      return cached;
+    }
+
+    final built = NaviMeshBuilder.build(profile);
+    _rigCache[sig] = built;
+    // Evict oldest inactive rig if cache exceeds limit
+    while (_rigCache.length > _maxCachedRigs) {
+      String? evictKey;
+      for (final entry in _rigCache.entries) {
+        if (!identical(entry.value, _rig) &&
+            !identical(entry.value, _exitingRig) &&
+            !identical(entry.value, built)) {
+          evictKey = entry.key;
+          break;
+        }
+      }
+      if (evictKey == null) break;
+      _rigCache.remove(evictKey);
+    }
+    return built;
+  }
+
   void _rebuildNaviRig(NetNaviProfile profile, {bool animateSwipe = false, int direction = 1}) {
-    final nextRig = NaviMeshBuilder.build(profile);
+    final nextRig = _obtainRig(profile);
+    if (identical(nextRig, _rig)) {
+      _stage?.updateAccent(profile.glowColor);
+      return;
+    }
+    // If user rapidly cycled back to the rig currently whipping away, detach it cleanly first
+    if (identical(nextRig, _exitingRig)) {
+      _scene.root.remove(_exitingRig!.root);
+      _exitingRig = null;
+    }
     // Rotate Navi by PI around Y so its front (+Z local) faces the -Z camera cleanly.
     nextRig.root.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi);
 
@@ -282,6 +328,9 @@ class _NaviStageViewState extends State<NaviStageView> {
 
   @override
   void dispose() {
+    _rigCache.clear();
+    _rig = null;
+    _exitingRig = null;
     _scene.dispose();
     super.dispose();
   }
@@ -334,18 +383,20 @@ class _NaviStageViewState extends State<NaviStageView> {
       );
     }
 
-    final view = SceneView(
-      _scene,
-      cameraBuilder: _buildCamera,
-      onTick: _onTick,
-      errorBuilder: (context, error, retry) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Scene Error: $error', style: const TextStyle(color: Colors.redAccent)),
-            const SizedBox(height: 8),
-            FilledButton(onPressed: retry, child: const Text('Retry')),
-          ],
+    final view = RepaintBoundary(
+      child: SceneView(
+        _scene,
+        cameraBuilder: _buildCamera,
+        onTick: _onTick,
+        errorBuilder: (context, error, retry) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Scene Error: $error', style: const TextStyle(color: Colors.redAccent)),
+              const SizedBox(height: 8),
+              FilledButton(onPressed: retry, child: const Text('Retry')),
+            ],
+          ),
         ),
       ),
     );

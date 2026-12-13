@@ -50,6 +50,7 @@ class _BattleScreenState extends State<BattleScreen> {
   final List<int> _selectedHandIndices = [];
   final ValueNotifier<int> _hudTick = ValueNotifier<int>(0);
   double _uiSyncAccumulator = 0.0;
+  String _lastHudSig = '';
 
   @override
   void initState() {
@@ -90,14 +91,34 @@ class _BattleScreenState extends State<BattleScreen> {
     }
   }
 
+  String _computeHudSignature(NetBattleEngine e) {
+    final p1 = e.p1;
+    final p2 = e.p2;
+    final nextChipId = p1.chipQueue.isEmpty ? '' : p1.chipQueue.first.id;
+    final activeBanner = e.bannerTimer > 0 ? e.bannerText : '';
+    return '${p1.hp}|${p1.barrierHp}|${p1.stunTimer > 0}|'
+        '${(p1.exGauge * 50).round()}|${p1.charging}|${(p1.chargeRatio * 20).round()}|'
+        '${p1.chipQueue.length}|$nextChipId|'
+        '${p2.hp}|${p2.barrierHp}|${p2.stunTimer > 0}|${(p2.exGauge * 50).round()}|'
+        '${(e.customGauge * 36).round()}|${e.isCustomReady}|$activeBanner|'
+        '${e.popups.length}|${e.battleOver}|${e.isDeathSequenceFinished}|${e.player1Won}';
+  }
+
   void _onTick(Duration elapsed, double dt) {
     final engine = _engine;
     if (engine == null) return;
     engine.update(dt);
 
-    // Refresh only the lightweight HUD overlay at ~15Hz; SceneView never rebuilds!
+    // Dirty-checked HUD refresh: only notify when visible HUD state actually
+    // changes (or at ~20Hz while floating combat popups are actively animating),
+    // avoiding unnecessary CanvasKit/WebGL2 2D shadow repaints on quiet frames!
     _uiSyncAccumulator += dt;
-    if (_uiSyncAccumulator >= 0.066 && mounted) {
+    if (!mounted) return;
+    final sig = _computeHudSignature(engine);
+    final stateChanged = sig != _lastHudSig;
+    final animatePopups = engine.popups.isNotEmpty && _uiSyncAccumulator >= 0.05;
+    if (stateChanged || animatePopups) {
+      _lastHudSig = sig;
       _uiSyncAccumulator = 0.0;
       _hudTick.value++;
     }
@@ -345,45 +366,49 @@ class _BattleScreenState extends State<BattleScreen> {
                 ),
               )
             else
-              SceneView(
-                _scene,
-                cameraBuilder: _buildCamera,
-                onTick: _onTick,
-                maxFrameRate: 60,
+              RepaintBoundary(
+                child: SceneView(
+                  _scene,
+                  cameraBuilder: _buildCamera,
+                  onTick: _onTick,
+                  maxFrameRate: 60,
+                ),
               ),
 
-            // Decoupled HUD overlay driven by _hudTick
+            // Decoupled HUD overlay isolated in its own RepaintBoundary
             if (engine != null)
-              ValueListenableBuilder<int>(
-                valueListenable: _hudTick,
-                builder: (context, _, _) => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    SafeArea(
-                      child: Column(
-                        children: [
-                          _buildTopHud(engine),
-                          const SizedBox(height: 8),
-                          if (engine.bannerTimer > 0) _buildBanner(engine.bannerText),
-                        ],
-                      ),
-                    ),
-                    ..._buildPopups(engine),
-                    if (!engine.battleOver && !_showingChipSelect)
-                      Positioned(
-                        left: 12,
-                        right: 12,
-                        bottom: 12,
-                        child: SafeArea(
-                          top: false,
-                          child: _buildBottomControls(engine),
+              RepaintBoundary(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _hudTick,
+                  builder: (context, _, _) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      SafeArea(
+                        child: Column(
+                          children: [
+                            _buildTopHud(engine),
+                            const SizedBox(height: 8),
+                            if (engine.bannerTimer > 0) _buildBanner(engine.bannerText),
+                          ],
                         ),
                       ),
-                    if (_showingChipSelect && !engine.battleOver)
-                      _buildChipSelectOverlay(engine),
-                    if (engine.isDeathSequenceFinished)
-                      _buildBattleOverOverlay(engine),
-                  ],
+                      ..._buildPopups(engine),
+                      if (!engine.battleOver && !_showingChipSelect)
+                        Positioned(
+                          left: 12,
+                          right: 12,
+                          bottom: 12,
+                          child: SafeArea(
+                            top: false,
+                            child: _buildBottomControls(engine),
+                          ),
+                        ),
+                      if (_showingChipSelect && !engine.battleOver)
+                        _buildChipSelectOverlay(engine),
+                      if (engine.isDeathSequenceFinished)
+                        _buildBattleOverOverlay(engine),
+                    ],
+                  ),
                 ),
               ),
           ],
