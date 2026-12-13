@@ -277,6 +277,10 @@ class GameActionButton extends StatefulWidget {
     this.accentColor = GameColors.cyan,
     this.filled = true,
     this.compact = false,
+    this.hero = false,
+    this.prominentOutline = false,
+    this.width,
+    this.height,
     this.cutSize = 10,
   });
 
@@ -286,6 +290,10 @@ class GameActionButton extends StatefulWidget {
   final Color accentColor;
   final bool filled;
   final bool compact;
+  final bool hero;
+  final bool prominentOutline;
+  final double? width;
+  final double? height;
   final double cutSize;
 
   @override
@@ -302,8 +310,13 @@ class _GameActionButtonState extends State<GameActionButton> {
     final accent = enabled ? widget.accentColor : Colors.white24;
     final isBrightFill = widget.filled && enabled && accent.computeLuminance() > 0.42;
     final filledFg = isBrightFill ? const Color(0xFF040812) : Colors.white;
-    final padH = widget.compact ? 14.0 : 22.0;
-    final padV = widget.compact ? 9.0 : 13.0;
+    final padH = widget.width != null ? 14.0 : (widget.hero ? 28.0 : (widget.compact ? 14.0 : 22.0));
+    final padV = widget.height != null ? 0.0 : (widget.hero ? 14.0 : (widget.compact ? 9.0 : 13.0));
+    final showShadow = enabled && (widget.filled || widget.prominentOutline || _hovered);
+    final shadowAlpha = widget.hero
+        ? (_hovered ? 0.68 : (widget.filled ? 0.48 : 0.36))
+        : (_hovered ? 0.55 : 0.30);
+    final shadowBlur = widget.hero ? (_hovered ? 26.0 : 18.0) : (_hovered ? 18.0 : 10.0);
 
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -327,12 +340,13 @@ class _GameActionButtonState extends State<GameActionButton> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
             decoration: BoxDecoration(
-              boxShadow: enabled && (widget.filled || _hovered)
+              boxShadow: showShadow
                   ? [
                       BoxShadow(
-                        color: accent.withValues(alpha: _hovered ? 0.55 : 0.30),
-                        blurRadius: _hovered ? 18 : 10,
-                        offset: const Offset(0, 2),
+                        color: accent.withValues(alpha: shadowAlpha),
+                        blurRadius: shadowBlur,
+                        spreadRadius: widget.hero ? 1.0 : 0.0,
+                        offset: const Offset(0, 3),
                       ),
                     ]
                   : null,
@@ -342,9 +356,9 @@ class _GameActionButtonState extends State<GameActionButton> {
               child: CustomPaint(
                 foregroundPainter: _ChamferBorderPainter(
                   borderColor: widget.filled
-                      ? Colors.white.withValues(alpha: _hovered ? 0.75 : 0.40)
-                      : accent.withValues(alpha: _hovered ? 1.0 : 0.75),
-                  strokeWidth: widget.filled ? 1.4 : 1.5,
+                      ? Colors.white.withValues(alpha: _hovered ? 0.85 : (widget.hero ? 0.55 : 0.40))
+                      : accent.withValues(alpha: _hovered ? 1.0 : (widget.prominentOutline ? 0.92 : 0.75)),
+                  strokeWidth: widget.hero ? 1.9 : (widget.filled ? 1.4 : 1.5),
                   cutTL: widget.cutSize,
                   cutTR: 0,
                   cutBR: widget.cutSize,
@@ -353,6 +367,9 @@ class _GameActionButtonState extends State<GameActionButton> {
                   bracketColor: accent,
                 ),
                 child: Container(
+                  width: widget.width,
+                  height: widget.height,
+                  alignment: Alignment.center,
                   padding: EdgeInsets.symmetric(horizontal: padH, vertical: padV),
                   decoration: BoxDecoration(
                     gradient: widget.filled
@@ -360,18 +377,24 @@ class _GameActionButtonState extends State<GameActionButton> {
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [
-                              Color.lerp(accent, Colors.white, _hovered ? 0.22 : 0.10)!,
+                              Color.lerp(accent, Colors.white, _hovered ? 0.24 : 0.14)!,
                               accent,
-                              Color.lerp(accent, Colors.black, 0.32)!,
+                              Color.lerp(accent, Colors.black, 0.28)!,
                             ],
                           )
                         : LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
-                            colors: [
-                              accent.withValues(alpha: _hovered ? 0.30 : 0.16),
-                              const Color(0xCC071326),
-                            ],
+                            colors: widget.prominentOutline
+                                ? [
+                                    accent.withValues(alpha: _hovered ? 0.44 : 0.30),
+                                    Color.lerp(accent, const Color(0xFF06162E), 0.70)!,
+                                    const Color(0xEA071934),
+                                  ]
+                                : [
+                                    accent.withValues(alpha: _hovered ? 0.30 : 0.16),
+                                    const Color(0xCC071326),
+                                  ],
                           ),
                   ),
                   child: Row(
@@ -381,21 +404,25 @@ class _GameActionButtonState extends State<GameActionButton> {
                       if (widget.icon != null) ...[
                         Icon(
                           widget.icon,
-                          size: widget.compact ? 15 : 18,
+                          size: widget.hero ? 20 : (widget.compact ? 15 : 18),
                           color: widget.filled ? filledFg : accent,
                         ),
-                        const SizedBox(width: 7),
+                        SizedBox(width: widget.hero ? 9 : 7),
                       ],
                       Text(
                         widget.label.toUpperCase(),
                         style: TextStyle(
-                          fontSize: widget.compact ? 11.5 : 13.5,
+                          fontSize: widget.hero ? 15.5 : (widget.compact ? 11.5 : 13.5),
                           fontWeight: FontWeight.w900,
                           fontStyle: FontStyle.italic,
-                          letterSpacing: 1.2,
+                          letterSpacing: widget.hero ? 1.6 : 1.2,
                           color: widget.filled ? filledFg : (enabled ? Colors.white : Colors.white38),
-                          shadows: widget.filled && !isBrightFill
-                              ? const [Shadow(color: Color(0x99000000), blurRadius: 4)]
+                          shadows: (widget.filled && !isBrightFill) || widget.prominentOutline
+                              ? [
+                                  const Shadow(color: Color(0xBB000000), blurRadius: 5),
+                                  if (widget.prominentOutline)
+                                    Shadow(color: accent.withValues(alpha: 0.55), blurRadius: 10),
+                                ]
                               : null,
                         ),
                       ),

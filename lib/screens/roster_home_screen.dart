@@ -86,9 +86,6 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
   Widget build(BuildContext context) {
     final navis = widget.appState.navis;
     final active = widget.appState.activeNavi;
-    final activeIndex = navis
-        .indexWhere((n) => n.id == active.id)
-        .clamp(0, navis.length - 1);
 
     return Focus(
       focusNode: _focusNode,
@@ -107,8 +104,8 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                 profile: active,
                 autoRotate: false,
                 interactive: true,
-                cameraDistance: 3.35,
-                cameraTargetY: 0.60,
+                cameraDistance: 3.45,
+                cameraTargetY: 0.48,
                 swipeOnCharacterChange: true,
                 transitionDirection: _switchDirection,
                 onHorizontalSwipe: navis.length > 1 ? _cycleCharacter : null,
@@ -170,37 +167,6 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                       key: ValueKey<String>(active.id),
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Transform(
-                              transform: Matrix4.skewX(-0.2),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                color: active.glowColor,
-                                child: Text(
-                                  'UNIT ${(activeIndex + 1).toString().padLeft(2, '0')} / ${navis.length.toString().padLeft(2, '0')}',
-                                  style: GameText.mono(10.5, color: const Color(0xFF040812)),
-                                ),
-                              ),
-                            ),
-                            if (navis.length > 1) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xAA071326),
-                                  border: Border.all(color: const Color(0x4400E5FF)),
-                                ),
-                                child: Text(
-                                  '◄ / ► OR SWIPE',
-                                  style: GameText.mono(9.5, color: const Color(0xFF9BE7FF)),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 8),
                         Text(
                           active.name.toUpperCase(),
                           style: GameText.display(
@@ -283,12 +249,12 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                 Positioned(
                   left: 18,
                   top: 0,
-                  bottom: 170,
+                  bottom: 220,
                   child: Center(
                     child: _wingArrowButton(
                       icon: Icons.chevron_left,
                       tooltip: 'Previous Fighter (←)',
-                      accent: active.glowColor,
+                      accent: GameColors.cyan,
                       onTap: () => _cycleCharacter(-1),
                     ),
                   ),
@@ -296,27 +262,35 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
                 Positioned(
                   right: 18,
                   top: 0,
-                  bottom: 170,
+                  bottom: 220,
                   child: Center(
                     child: _wingArrowButton(
                       icon: Icons.chevron_right,
                       tooltip: 'Next Fighter (→)',
-                      accent: active.glowColor,
+                      accent: GameColors.cyan,
                       onTap: () => _cycleCharacter(1),
                     ),
                   ),
                 ),
               ],
 
-              // Floating Chamfered Fighting-Game Status Dock at Bottom of Character
+              // Prominent Symmetrical Hero CTA Bar floating directly above the Status Dock
               Positioned(
                 left: 16,
                 right: 16,
-                bottom: 14,
+                bottom: 12,
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1020),
-                    child: _buildBottomGameDock(context, navis, active),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildHeroCtaBar(),
+                        const SizedBox(height: 10),
+                        _buildBottomGameDock(context, navis, active),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -396,6 +370,47 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
     );
   }
 
+  Widget _buildHeroCtaBar() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 14.0;
+        final halfW = (constraints.maxWidth - gap) / 2;
+        final btnWidth = halfW > 224.0 ? 224.0 : (halfW < 110.0 ? 110.0 : halfW);
+        return Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GameActionButton(
+                label: 'Battle',
+                icon: Icons.flash_on,
+                accentColor: GameColors.crimson,
+                filled: true,
+                hero: true,
+                width: btnWidth,
+                height: 50,
+                cutSize: 12,
+                onPressed: widget.onBattle,
+              ),
+              const SizedBox(width: gap),
+              GameActionButton(
+                label: 'Customize',
+                icon: Icons.tune,
+                accentColor: GameColors.cyan,
+                filled: false,
+                hero: true,
+                prominentOutline: true,
+                width: btnWidth,
+                height: 50,
+                cutSize: 12,
+                onPressed: widget.onCustomize,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildBottomGameDock(
     BuildContext context,
     List<NetNaviProfile> navis,
@@ -408,7 +423,7 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
       cutTL: 18,
       cutBR: 18,
       glowShadow: true,
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       gradient: const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
@@ -418,55 +433,26 @@ class _RosterHomeScreenState extends State<RosterHomeScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Row 1: Loadout Spec Tags + Heroic BATTLE / CUSTOMIZE Buttons
+          // Row 1: Clean Loadout Spec Tags Strip (edge-aligned above stat meters)
           Wrap(
-            spacing: 12,
-            runSpacing: 10,
-            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _specTag(active.helmet.icon, active.helmet.label),
-                  _specTag(active.chassis.icon, active.chassis.label),
-                  _specTag(active.weapon.icon, active.weapon.label),
-                  _specTag(active.backModule.icon, active.backModule.label),
-                  _specTag(
-                    active.exAbility.icon,
-                    'EX // ${active.exAbility.label}',
-                    accent: active.glowColor,
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  GameActionButton(
-                    label: 'Battle',
-                    icon: Icons.flash_on,
-                    accentColor: GameColors.crimson,
-                    filled: true,
-                    cutSize: 10,
-                    onPressed: widget.onBattle,
-                  ),
-                  const SizedBox(width: 10),
-                  GameActionButton(
-                    label: 'Customize',
-                    icon: Icons.tune,
-                    accentColor: GameColors.cyan,
-                    filled: false,
-                    cutSize: 10,
-                    onPressed: widget.onCustomize,
-                  ),
-                ],
+              _specTag(active.helmet.icon, active.helmet.label),
+              _specTag(active.chassis.icon, active.chassis.label),
+              _specTag(active.weapon.icon, active.weapon.label),
+              _specTag(active.backModule.icon, active.backModule.label),
+              _specTag(
+                active.exAbility.icon,
+                'EX // ${active.exAbility.label}',
+                accent: active.glowColor,
               ),
             ],
           ),
 
-          const SizedBox(height: 11),
+          const SizedBox(height: 9),
 
           // Row 2: Skewed Arcade Combat Stat Gauges
           LayoutBuilder(

@@ -82,6 +82,8 @@ class _BattleScreenState extends State<BattleScreen> {
         _engine = engine;
         _ready = true;
         _error = null;
+        _showingChipSelect = engine.awaitingOpeningChips;
+        _selectedHandIndices.clear();
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focusNode.requestFocus();
@@ -100,7 +102,8 @@ class _BattleScreenState extends State<BattleScreen> {
         '${(p1.exGauge * 50).round()}|${p1.charging}|${(p1.chargeRatio * 20).round()}|'
         '${p1.chipQueue.length}|$nextChipId|'
         '${p2.hp}|${p2.barrierHp}|${p2.stunTimer > 0}|${(p2.exGauge * 50).round()}|'
-        '${(e.customGauge * 36).round()}|${e.isCustomReady}|$activeBanner|'
+        '${(e.customGauge * 100).round()}|${e.isCustomReady}|'
+        '${e.awaitingOpeningChips}|${e.paused}|$activeBanner|'
         '${e.popups.length}|${e.battleOver}|${e.isDeathSequenceFinished}|${e.player1Won}';
   }
 
@@ -166,10 +169,12 @@ class _BattleScreenState extends State<BattleScreen> {
     if (engine == null) return;
     final chosen = _selectedHandIndices.map((i) => engine.customHand[i]).toList();
     engine.confirmSelectedChips(chosen);
+    _lastHudSig = '';
     setState(() {
       _showingChipSelect = false;
       _selectedHandIndices.clear();
     });
+    _hudTick.value++;
     _focusNode.requestFocus();
   }
 
@@ -181,13 +186,14 @@ class _BattleScreenState extends State<BattleScreen> {
     final isDown = event is KeyDownEvent;
     final isUp = event is KeyUpEvent;
 
-    if (_showingChipSelect) {
+    if (_showingChipSelect || engine.awaitingOpeningChips) {
       if (isDown && (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space)) {
         _confirmChips();
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
     }
+    if (engine.paused) return KeyEventResult.ignored;
 
     // Player 1 Controls: WASD + Space (Buster/Charge) + E (Chip) + Q (EX) + Tab/C (Custom)
     if (isDown) {
@@ -435,13 +441,13 @@ class _BattleScreenState extends State<BattleScreen> {
           ),
           const SizedBox(width: 8),
           // Player 1 HUD
-          Expanded(child: _fighterHudCard(engine.p1, alignRight: false)),
+          Expanded(flex: 11, child: _fighterHudCard(engine.p1, alignRight: false)),
           const SizedBox(width: 10),
-          // Central Custom Gauge (tap or press Tab/C when full!)
-          _buildCustomGaugeWidget(engine),
+          // Prominent Central Custom Gauge (tap or press Tab/C when 100% READY!)
+          Expanded(flex: 9, child: _buildCustomGaugeWidget(engine)),
           const SizedBox(width: 10),
           // Player 2 / Rival HUD
-          Expanded(child: _fighterHudCard(engine.p2, alignRight: true)),
+          Expanded(flex: 11, child: _fighterHudCard(engine.p2, alignRight: true)),
         ],
       ),
     );
@@ -536,39 +542,139 @@ class _BattleScreenState extends State<BattleScreen> {
 
   Widget _buildCustomGaugeWidget(NetBattleEngine engine) {
     final ready = engine.isCustomReady;
+    final gaugeVal = engine.customGauge.clamp(0.0, 1.0);
+    final pct = (gaugeVal * 100).round();
     final accent = ready ? GameColors.emerald : GameColors.cyan;
+    final highlightColor = ready ? GameColors.gold : const Color(0xFF7CF8FF);
+
     return GestureDetector(
       onTap: ready ? _openCustomSelect : null,
-      child: SizedBox(
-        width: 162,
-        child: GameHudFrame(
-          accentColor: accent,
-          borderAlpha: ready ? 0.95 : 0.55,
-          strokeWidth: ready ? 1.8 : 1.2,
-          cutTL: 10,
-          cutTR: 10,
-          cutBR: 10,
-          cutBL: 10,
+      child: GameHudFrame(
+        accentColor: ready ? GameColors.gold : accent,
+          borderAlpha: ready ? 1.0 : 0.78,
+          strokeWidth: ready ? 2.2 : 1.6,
+          cutTL: 12,
+          cutTR: 12,
+          cutBR: 12,
+          cutBL: 12,
           showCornerBrackets: false,
-          glowShadow: ready,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          backgroundColor: ready ? const Color(0xDD04382B) : const Color(0xD8071326),
+          glowShadow: true,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          backgroundColor:
+              ready ? const Color(0xEE064430) : const Color(0xE407162E),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                ready ? 'CUSTOM READY! [TAB]' : 'CUSTOM GAUGE',
-                style: GameText.mono(9.8, color: accent),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            ready ? Icons.bolt : Icons.memory,
+                            size: 15,
+                            color: ready ? GameColors.gold : accent,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            ready ? 'CUSTOM READY! [TAB]' : 'CUSTOM GAUGE',
+                            style: GameText.display(
+                              12.0,
+                              color: ready ? const Color(0xFFFFF59D) : Colors.white,
+                              glowColor: accent,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '$pct%',
+                    style: GameText.mono(
+                      12.5,
+                      color: highlightColor,
+                      weight: FontWeight.w900,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              GameSkewBar(
-                value: engine.customGauge,
-                color: accent,
-                height: 8,
+              const SizedBox(height: 7),
+              // High-visibility 16px skewed bar with dark track, luminous fill & quarter ticks
+              Transform(
+                transform: Matrix4.skewX(-0.22),
+                alignment: Alignment.center,
+                child: Container(
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF061022),
+                    border: Border.all(
+                      color: ready
+                          ? GameColors.gold.withValues(alpha: 0.95)
+                          : accent.withValues(alpha: 0.65),
+                      width: 1.3,
+                    ),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: gaugeVal,
+                          heightFactor: 1.0,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: ready
+                                    ? const [
+                                        Color(0xFFD8FFE8),
+                                        GameColors.emerald,
+                                        Color(0xFF00B870),
+                                      ]
+                                    : const [
+                                        Color(0xFFA8FAFF),
+                                        GameColors.cyan,
+                                        Color(0xFF0084CC),
+                                      ],
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: accent.withValues(alpha: ready ? 0.85 : 0.65),
+                                  blurRadius: ready ? 12 : 8,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Subtle 25% / 50% / 75% segmented tick markers for crisp readability
+                      Row(
+                        children: [
+                          const Spacer(),
+                          Container(width: 1.2, color: const Color(0x55040B1A)),
+                          const Spacer(),
+                          Container(width: 1.5, color: const Color(0x77040B1A)),
+                          const Spacer(),
+                          Container(width: 1.2, color: const Color(0x55040B1A)),
+                          const Spacer(),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
         ),
-      ),
     );
   }
 
@@ -884,6 +990,7 @@ class _BattleScreenState extends State<BattleScreen> {
   }
 
   Widget _buildChipSelectOverlay(NetBattleEngine engine) {
+    final isOpening = engine.awaitingOpeningChips;
     final selectedChips =
         _selectedHandIndices.map((i) => engine.customHand[i]).toList();
 
@@ -897,32 +1004,48 @@ class _BattleScreenState extends State<BattleScreen> {
         decoration: BoxDecoration(
           color: const Color(0xFF0A172E),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFF00E5FF), width: 2),
-          boxShadow: const [BoxShadow(color: Color(0x5500E5FF), blurRadius: 24)],
+          border: Border.all(
+            color: isOpening ? GameColors.gold : const Color(0xFF00E5FF),
+            width: 2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: (isOpening ? GameColors.gold : const Color(0xFF00E5FF))
+                  .withValues(alpha: 0.32),
+              blurRadius: 24,
+            ),
+          ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(Icons.memory, color: Color(0xFF00FFAA)),
-                SizedBox(width: 8),
-                Text(
-                  'CUSTOM SCREEN — SELECT BATTLE CHIPS',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    letterSpacing: 1.2,
-                    color: Color(0xFF00FFAA),
+                Icon(
+                  isOpening ? Icons.flash_on : Icons.memory,
+                  color: isOpening ? GameColors.gold : const Color(0xFF00FFAA),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isOpening ? 'OPENING CHIP SELECT' : 'CUSTOM CHIP SELECT',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                      letterSpacing: 1.3,
+                      color: isOpening ? GameColors.gold : const Color(0xFF00FFAA),
+                    ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            const Text(
-              'Pick chips sharing the same letter code (or * wildcards) to queue combos!',
-              style: TextStyle(color: Colors.white70, fontSize: 12),
+            Text(
+              isOpening
+                  ? 'Pick your opening battle chips to start the match! (Same letter code or * wildcards.)'
+                  : 'Pick chips sharing the same letter code (or * wildcards) to queue combos!',
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
             ),
             const SizedBox(height: 16),
             Wrap(
@@ -1031,7 +1154,7 @@ class _BattleScreenState extends State<BattleScreen> {
                 FilledButton.icon(
                   onPressed: _confirmChips,
                   icon: const Icon(Icons.play_arrow),
-                  label: const Text('OK! EXECUTE'),
+                  label: Text(isOpening ? 'START BATTLE' : 'EXECUTE'),
                 ),
               ],
             ),

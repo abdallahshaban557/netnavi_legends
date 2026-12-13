@@ -232,18 +232,14 @@ class NetBattleEngine {
     _refillDrawPile(p1);
     _refillDrawPile(p2);
 
-    // Give P1 3 starter chips; CPU starts with a smaller hand (1-2) so it doesn't spam chips
-    final p2StartChips = isLocalPvp ? 3 : (aiDifficulty >= 4 ? 2 : 1);
-    for (var i = 0; i < 3; i++) {
-      if (p1.drawPile.isNotEmpty) p1.chipQueue.add(p1.drawPile.removeLast());
-      if (i < p2StartChips && p2.drawPile.isNotEmpty) {
-        p2.chipQueue.add(p2.drawPile.removeLast());
-      }
-    }
-
     p1.rig.root.position = CyberArenaStage.gridToWorld(p1.row, p1.col);
     p2.rig.root.position = CyberArenaStage.gridToWorld(p2.row, p2.col);
+    // Pose both fighters in ready combat stance behind the Opening Chip Select overlay
+    p1.rig.animate(time: 0.0, dt: 1 / 60, inCombat: true);
+    p2.rig.animate(time: 0.0, dt: 1 / 60, inCombat: true);
+    // Prepare the 5-chip opening hand; match stays paused until opening chips are confirmed!
     _refreshHandOffer();
+    _updatePanels();
   }
 
   final Scene scene;
@@ -275,8 +271,9 @@ class NetBattleEngine {
   static const double deletionDuration = 1.85;
 
   double elapsed = 0.0;
-  double customGauge = 0.55; // Fills to 1.0 in ~6.5s
-  bool paused = false;
+  double customGauge = 0.0; // Starts at 0% when match begins; fills to 1.0 in ~6.5s
+  bool paused = true; // Starts paused until player picks opening battle chips
+  bool awaitingOpeningChips = true;
   bool battleOver = false;
   bool? player1Won;
   double deathSequenceElapsed = 0.0;
@@ -284,8 +281,8 @@ class NetBattleEngine {
   bool get isDeathSequenceFinished =>
       battleOver && deathSequenceElapsed >= deletionDuration;
 
-  String bannerText = 'BATTLE ROUTINE, SET! EXECUTE!';
-  double bannerTimer = 2.4;
+  String bannerText = 'SELECT YOUR OPENING BATTLE CHIPS!';
+  double bannerTimer = 0.0;
 
   // Chip Select hand (5 random chips from P1's folder)
   List<BattleChip> customHand = [];
@@ -325,12 +322,12 @@ class NetBattleEngine {
   }
 
   void confirmSelectedChips(List<BattleChip> selected) {
-    if (selected.isNotEmpty) {
-      p1.chipQueue
-        ..clear()
-        ..addAll(selected);
-    }
-    // Top up P2's chip queue only on Custom Select cycles (3 in 2P PvP; 1-2 for CPU)
+    final wasOpening = awaitingOpeningChips;
+    p1.chipQueue
+      ..clear()
+      ..addAll(selected);
+
+    // Top up P2's chip queue on opening pick and each Custom Select cycle (3 in 2P PvP; 1-2 for CPU)
     p2.chipQueue.clear();
     final p2RefillCount = isLocalPvp ? 3 : (aiDifficulty >= 4 ? 2 : 1);
     for (var i = 0; i < p2RefillCount; i++) {
@@ -341,7 +338,11 @@ class NetBattleEngine {
     _aiChipTimer = math.max(_aiChipTimer, 2.2);
     customGauge = 0.0;
     paused = false;
-    _showBanner('CHIPS LOADED! EXECUTE!');
+    awaitingOpeningChips = false;
+    _showBanner(
+      wasOpening ? 'BATTLE ROUTINE, SET! EXECUTE!' : 'CHIPS LOADED! EXECUTE!',
+      duration: wasOpening ? 1.8 : 1.6,
+    );
   }
 
   void _showBanner(String text, {double duration = 1.6}) {
@@ -803,10 +804,8 @@ class NetBattleEngine {
       case ChipKind.barrier:
         f.barrierHp = math.max(f.barrierHp, chip.damage);
         f.barrierTimer = 3.0;
-        _addPopup('BARRIER ${chip.damage}', const Color(0xFF00E5FF), f.isPlayer1);
       case ChipKind.reflector:
         f.reflectorTimer = 1.4;
-        _addPopup('REFLECTOR!', const Color(0xFFE040FB), f.isPlayer1);
       case ChipKind.airHoc:
         final startX = f.visualX + dir * 0.65;
         final startZ = f.visualZ;
@@ -968,7 +967,6 @@ class NetBattleEngine {
     // Reflector counter check!
     if (defender.reflectorTimer > 0) {
       defender.reflectorTimer = 0;
-      _addPopup('REFLECTED!', const Color(0xFFE040FB), defender.isPlayer1);
       _dealDamage(defender, attacker, 110);
       return;
     }
@@ -983,7 +981,6 @@ class NetBattleEngine {
       }
       totalDmg -= absorbed;
       if (totalDmg <= 0) {
-        _addPopup('GUARDED', const Color(0xFF00E5FF), defender.isPlayer1);
         return;
       }
     }

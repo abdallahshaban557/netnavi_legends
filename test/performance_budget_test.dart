@@ -378,6 +378,21 @@ void main() {
         aiDifficulty: 3,
       );
 
+      // Verify match starts paused for Opening Chip Select with Custom Gauge at 0%
+      expect(engine.paused, isTrue);
+      expect(engine.awaitingOpeningChips, isTrue);
+      expect(engine.customGauge, equals(0.0));
+      expect(engine.p1.chipQueue, isEmpty);
+      expect(engine.customHand, isNotEmpty);
+
+      // Confirm opening chips to start the match cleanly with Custom Gauge still at 0%
+      final openingPicks = engine.customHand.take(3).toList();
+      engine.confirmSelectedChips(openingPicks);
+      expect(engine.paused, isFalse);
+      expect(engine.awaitingOpeningChips, isFalse);
+      expect(engine.customGauge, equals(0.0));
+      expect(engine.p1.chipQueue.length, equals(openingPicks.length));
+
       const totalFrames = 600;
       const dt = 1.0 / 60.0;
       final frameUs = List<int>.filled(totalFrames, 0);
