@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_scene/scene.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Material;
 import 'package:vector_math/vector_math.dart' as vm;
 import 'package:netnavi_legends/models/assistant_models.dart';
 import 'package:netnavi_legends/models/navi_models.dart';
+import 'package:netnavi_legends/scene/navi_model_assets.dart';
 import 'package:netnavi_legends/scene/sculpted_geometry.dart';
 
 /// Holds live references to an articulated 3D NetNavi node hierarchy so the
@@ -756,6 +757,866 @@ class NaviMeshBuilder {
       );
 
   static NaviRig build(NetNaviProfile profile) {
+    if (NaviModelAssets.isLoaded) {
+      return _buildFromBlenderBase(profile);
+    }
+    return _buildProceduralFallback(profile);
+  }
+
+  /// Builds an articulated [NaviRig] using our sculpted 14-limb Blender base
+  /// model (`assets/models/aero_netnavi.glb`), dynamically reskinned to
+  /// [profile]'s palette, chassis proportions, helmet crests, and back module.
+  static NaviRig _buildFromBlenderBase(NetNaviProfile profile) {
+    final isClassicAero = profile.id == 'starter_aero' ||
+        (profile.primaryColorValue == 0xFF2092F4 &&
+            profile.secondaryColorValue == 0xFFFFB800 &&
+            profile.glowColorValue == 0xFF00F0D0);
+
+    // Rich matte-satin PBR palette calibrated to our Blender AgX studio look (zero plastic clearcoat!)
+    final armorBaseColor = isClassicAero ? const Color(0xFF1564DC) : profile.primaryColor;
+    final secondaryBaseColor = isClassicAero ? const Color(0xFFFFD800) : profile.secondaryColor;
+    final stripeBaseColor = isClassicAero
+        ? const Color(0xFF4EE8D4)
+        : (Color.lerp(profile.glowColor, Colors.white, 0.16) ?? profile.glowColor);
+    final coreBaseColor = isClassicAero ? const Color(0xFFD61A14) : profile.glowColor;
+
+    final primaryMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(armorBaseColor)
+      ..metallicFactor = (profile.metallic * 0.20).clamp(0.04, 0.24)
+      ..roughnessFactor = (profile.roughness + 0.18).clamp(0.38, 0.56)
+      ..specular = 0.28
+      ..clearcoat = 0.0;
+
+    final primaryDeepMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(_scaleColor(armorBaseColor, 0.44))
+      ..metallicFactor = 0.10
+      ..roughnessFactor = 0.44
+      ..specular = 0.26
+      ..clearcoat = 0.0;
+
+    final secondaryMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(secondaryBaseColor)
+      ..metallicFactor = (profile.metallic * 0.30).clamp(0.06, 0.32)
+      ..roughnessFactor = (profile.roughness + 0.08).clamp(0.28, 0.46)
+      ..specular = 0.38
+      ..clearcoat = 0.0
+      ..emissiveFactor = colorToHdrVec4(secondaryBaseColor, intensity: 0.08);
+
+    final carbonUndersuitMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF121030))
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.86
+      ..specular = 0.10
+      ..clearcoat = 0.0;
+
+    final darkMachinedMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF252D40))
+      ..metallicFactor = 0.78
+      ..roughnessFactor = 0.28
+      ..clearcoat = 0.0;
+
+    final titaniumJointMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFFD6E2F0))
+      ..metallicFactor = 0.82
+      ..roughnessFactor = 0.22
+      ..clearcoat = 0.0;
+
+    final suitStripeMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(stripeBaseColor)
+      ..metallicFactor = 0.02
+      ..roughnessFactor = 0.50
+      ..specular = 0.20
+      ..clearcoat = 0.0
+      ..emissiveFactor = colorToHdrVec4(stripeBaseColor, intensity: 0.14);
+
+    final glowCoreMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(coreBaseColor)
+      ..metallicFactor = 0.04
+      ..roughnessFactor = 0.42
+      ..specular = 0.24
+      ..clearcoat = 0.0
+      ..emissiveFactor = colorToHdrVec4(coreBaseColor, intensity: isClassicAero ? 0.12 : 0.36);
+
+    final glowMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(profile.glowColor)
+      ..metallicFactor = 0.04
+      ..roughnessFactor = 0.18
+      ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.80);
+
+    final whiteCoreMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFFFFFFFF))
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.10
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFFFFF), intensity: 1.35);
+
+    final accentCeramicMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFFF2F7FF))
+      ..metallicFactor = 0.16
+      ..roughnessFactor = 0.34
+      ..clearcoat = 0.0;
+
+    final outsoleMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF0C1022))
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.88
+      ..specular = 0.08;
+
+    PhysicallyBasedMaterial? cachedFaceMat;
+    PhysicallyBasedMaterial? cachedEyeMat;
+
+    Material reskin(String matName, Material original) {
+      if (matName.startsWith('PrimaryArmor')) return primaryMat;
+      if (matName.startsWith('PrimaryDeep')) return primaryDeepMat;
+      if (matName.startsWith('SecondaryTrim')) return secondaryMat;
+      if (matName.startsWith('UndersuitNavy')) return carbonUndersuitMat;
+      if (matName.startsWith('SuitStripe')) return suitStripeMat;
+      if (matName.startsWith('GlowCore')) return glowCoreMat;
+      if (matName.startsWith('BootSole')) return outsoleMat;
+      if (matName.startsWith('FaceSkin')) {
+        if (cachedFaceMat != null) return cachedFaceMat!;
+        final TextureSource? faceTex =
+            original is PhysicallyBasedMaterial ? original.baseColorTexture : null;
+        cachedFaceMat = PhysicallyBasedMaterial(
+          baseColorTexture: faceTex,
+          emissiveTexture: faceTex,
+        )
+          ..baseColorFactor = vm.Vector4(1.0, 1.0, 1.0, 1.0)
+          ..metallicFactor = 0.0
+          ..roughnessFactor = 0.86
+          ..specular = 0.08
+          ..clearcoat = 0.0
+          ..emissiveFactor = vm.Vector4(0.32, 0.28, 0.24, 1.0);
+        return cachedFaceMat!;
+      }
+      if (matName.startsWith('EyeMaterial')) {
+        if (cachedEyeMat != null) return cachedEyeMat!;
+        final TextureSource? eyeTex =
+            original is PhysicallyBasedMaterial ? original.baseColorTexture : null;
+        cachedEyeMat = PhysicallyBasedMaterial(
+          baseColorTexture: eyeTex,
+          emissiveTexture: eyeTex,
+        )
+          ..baseColorFactor = vm.Vector4(1.0, 1.0, 1.0, 1.0)
+          ..metallicFactor = 0.0
+          ..roughnessFactor = 0.92
+          ..specular = 0.0
+          ..clearcoat = 0.0
+          ..emissiveFactor = vm.Vector4(0.24, 0.24, 0.24, 1.0);
+        return cachedEyeMat!;
+      }
+      return original;
+    }
+
+    final armorMaterials = <PhysicallyBasedMaterial>[primaryMat, primaryDeepMat, secondaryMat];
+    // Keep only `glowMat` in `glowMaterials` so `NaviRig.animate` doesn't overwrite
+    // Aero's ruby-crimson `glowCoreMat` or aqua `suitStripeMat` with cyan emissive!
+    final glowMaterials = <PhysicallyBasedMaterial>[glowMat];
+
+    final torsoScaleX = switch (profile.chassis) {
+      ChassisStyle.aegis => 1.10,
+      ChassisStyle.phantom => 0.93,
+      ChassisStyle.striker => 1.0,
+      ChassisStyle.techCore => 1.04,
+    };
+    final chestDepthScale = switch (profile.chassis) {
+      ChassisStyle.aegis => 1.08,
+      ChassisStyle.phantom => 0.94,
+      ChassisStyle.striker => 1.0,
+      ChassisStyle.techCore => 1.05,
+    };
+
+    final root = Node(name: 'navi_${profile.id}');
+    final bodyPivot = Node(name: 'body_pivot');
+    root.add(bodyPivot);
+
+    final baseRingNode = Node(
+      name: 'base_ring',
+      mesh: Mesh(_sharedBaseRingGeo, glowMat),
+    )..position = vm.Vector3(0, 0.016, 0);
+    root.add(baseRingNode);
+
+    // 1. TORSO & PELVIS (exact Blender pivot: Y = 0.84)
+    final torsoPivot = Node(name: 'torso_pivot')..position = vm.Vector3(0, 0.84, 0);
+    bodyPivot.add(torsoPivot);
+
+    final torsoMesh = NaviModelAssets.clonePart('Part_Torso', reskin: reskin);
+    if (torsoMesh != null) {
+      torsoMesh.scale = vm.Vector3(torsoScaleX, 1.0, chestDepthScale);
+      torsoPivot.add(torsoMesh);
+    }
+
+    // 2. HEAD, UV FACE, ANIME EYES & HELMET (exact Blender pivot: world Y = 1.32 -> local Y = 0.48)
+    final headNode = Node(name: 'head')..position = vm.Vector3(0, 0.48, 0);
+    torsoPivot.add(headNode);
+
+    final facePart = NaviModelAssets.clonePart('Part_HeadFace', reskin: reskin);
+    if (facePart != null) headNode.add(facePart);
+    final helmetPart = NaviModelAssets.clonePart('Part_Helmet', reskin: reskin);
+    if (helmetPart != null) headNode.add(helmetPart);
+
+    // Optional HelmetStyle crest/visor/wing/hood overlays aligned to Blender head center (local Y = +0.088)
+    if (profile.helmet != HelmetStyle.aeroFin) {
+      final crestBatch = MeshBatcher();
+      const headCenterY = 0.088;
+      switch (profile.helmet) {
+        case HelmetStyle.aeroFin:
+          break;
+        case HelmetStyle.samuraiCrest:
+          final vFinRaw = SculptedGeometry.sweptBladeRaw(
+            length: 0.22,
+            rootChord: 0.044,
+            tipChord: 0.010,
+            thickness: 0.016,
+            sweepZ: -0.05,
+          );
+          for (final side in [-1.0, 1.0]) {
+            crestBatch.add(
+              accentCeramicMat,
+              vFinRaw,
+              position: vm.Vector3(side * 0.018, headCenterY + 0.095, 0.148),
+              rotation: vm.Quaternion.euler(side * 0.22, -0.24, -side * 0.66),
+            );
+          }
+          crestBatch.add(
+            glowMat,
+            SculptedGeometry.sphereRaw(radius: 0.022, segments: 12, rings: 8),
+            position: vm.Vector3(0, headCenterY + 0.086, 0.160),
+            scale: vm.Vector3(0.85, 1.15, 0.55),
+          );
+        case HelmetStyle.cyberVisor:
+          final antRaw = SculptedGeometry.sweptBladeRaw(
+            length: 0.17,
+            rootChord: 0.048,
+            tipChord: 0.012,
+            thickness: 0.016,
+            sweepZ: -0.09,
+          );
+          for (final side in [-1.0, 1.0]) {
+            crestBatch.add(
+              secondaryMat,
+              antRaw,
+              position: vm.Vector3(side * 0.072, headCenterY + 0.172, 0.016),
+              rotation: vm.Quaternion.euler(0, -0.92, -side * 0.18),
+            );
+          }
+          crestBatch.add(
+            primaryDeepMat,
+            SculptedGeometry.curvedBandRaw(
+              radiusX: 0.124,
+              radiusZ: 0.132,
+              height: 0.044,
+              thickness: 0.012,
+              arcRadians: math.pi * 0.54,
+              topRadiusScale: 1.05,
+              segments: 16,
+            ),
+            position: vm.Vector3(0, headCenterY - 0.074, 0.012),
+          );
+        case HelmetStyle.valkyrieCrown:
+          final wingFinRaw = SculptedGeometry.sweptBladeRaw(
+            length: 0.23,
+            rootChord: 0.068,
+            tipChord: 0.014,
+            thickness: 0.016,
+            sweepZ: -0.08,
+          );
+          for (final side in [-1.0, 1.0]) {
+            crestBatch.add(
+              glowMat,
+              wingFinRaw,
+              position: vm.Vector3(side * 0.174, headCenterY + 0.036, -0.008),
+              rotation: vm.Quaternion.euler(side * 0.18, -0.30, -side * 0.48),
+            );
+          }
+          crestBatch.add(
+            accentCeramicMat,
+            SculptedGeometry.curvedBandRaw(
+              radiusX: 0.168,
+              radiusZ: 0.164,
+              height: 0.030,
+              thickness: 0.011,
+              arcRadians: math.pi * 0.54,
+              yCurveBow: 0.018,
+              segments: 16,
+            ),
+            position: vm.Vector3(0, headCenterY + 0.096, 0.002),
+          );
+        case HelmetStyle.stealthHood:
+          crestBatch.add(
+            primaryDeepMat,
+            SculptedGeometry.armorShellRaw(
+              radiusX: 0.176,
+              radiusZ: 0.176,
+              height: 0.115,
+              thickness: 0.016,
+              arcBottom: math.pi * 0.92,
+              arcMid: math.pi * 0.98,
+              arcTop: math.pi * 0.80,
+              bulgeMid: 0.012,
+              yBowBottom: -0.020,
+              yBowTop: 0.016,
+              centerRidge: 0.016,
+              arcSegments: 16,
+              heightSegments: 5,
+            ),
+            position: vm.Vector3(0, headCenterY + 0.125, 0.002),
+          );
+          crestBatch.add(
+            carbonUndersuitMat,
+            SculptedGeometry.curvedBandRaw(
+              radiusX: 0.126,
+              radiusZ: 0.134,
+              height: 0.062,
+              thickness: 0.012,
+              arcRadians: math.pi * 0.64,
+              topRadiusScale: 1.04,
+              yCurveBow: 0.010,
+              segments: 16,
+            ),
+            position: vm.Vector3(0, headCenterY - 0.068, 0.010),
+          );
+      }
+      crestBatch.flushInto(headNode, prefix: 'helmet_style');
+    }
+
+    // 3. LEFT ARM (-X side in NaviRig -> PosX Blender limbs after 180° Y-flip!)
+    final leftArmPivot = Node(name: 'left_arm')..position = vm.Vector3(-0.160 * torsoScaleX, 0.36, 0);
+    torsoPivot.add(leftArmPivot);
+    final lUpper = NaviModelAssets.clonePart('Part_UpperArm_PosX', reskin: reskin);
+    if (lUpper != null) leftArmPivot.add(lUpper);
+
+    final leftElbowPivot = Node(name: 'left_elbow')..position = vm.Vector3(-0.044, -0.21, 0);
+    leftArmPivot.add(leftElbowPivot);
+    final lForearm = NaviModelAssets.clonePart('Part_Forearm_PosX', reskin: reskin);
+    if (lForearm != null) leftElbowPivot.add(lForearm);
+    final lHand = NaviModelAssets.clonePart('Part_Hand_PosX', reskin: reskin);
+    if (lHand != null) {
+      lHand.position = vm.Vector3(-0.012, -0.202, 0);
+      leftElbowPivot.add(lHand);
+    }
+
+    // 4. RIGHT ARM (+X side in NaviRig -> NegX Blender limbs after 180° Y-flip + Mega Buster morph!)
+    final rightArmPivot = Node(name: 'right_arm')..position = vm.Vector3(0.160 * torsoScaleX, 0.36, 0);
+    torsoPivot.add(rightArmPivot);
+    final rUpper = NaviModelAssets.clonePart('Part_UpperArm_NegX', reskin: reskin);
+    if (rUpper != null) rightArmPivot.add(rUpper);
+
+    final rightElbowPivot = Node(name: 'right_elbow')..position = vm.Vector3(0.044, -0.21, 0);
+    rightArmPivot.add(rightElbowPivot);
+
+    final rightHandNode = Node(name: 'right_hand');
+    rightElbowPivot.add(rightHandNode);
+    final rForearm = NaviModelAssets.clonePart('Part_Forearm_NegX', reskin: reskin);
+    if (rForearm != null) rightHandNode.add(rForearm);
+    final rHand = NaviModelAssets.clonePart('Part_Hand_NegX', reskin: reskin);
+    if (rHand != null) {
+      rHand.position = vm.Vector3(0.012, -0.202, 0);
+      rightHandNode.add(rHand);
+    }
+
+    final weaponNode = Node(name: 'weapon_rig')..position = vm.Vector3(0, -0.015, 0);
+    rightElbowPivot.add(weaponNode);
+    final busterMorphNode = _buildBusterMorphNode(
+      primaryMat: primaryMat,
+      secondaryMat: secondaryMat,
+      darkMachinedMat: darkMachinedMat,
+      titaniumJointMat: titaniumJointMat,
+      glowMat: glowMat,
+      whiteCoreMat: whiteCoreMat,
+    );
+    weaponNode.add(busterMorphNode);
+
+    // 5. BACK MODULE (exact Blender jetpack for Jet Thrusters, or clean swap for Wings/Halo/Cape/Streamlined!)
+    final backModuleNode = Node(
+      name: switch (profile.backModule) {
+        BackModuleStyle.dataHalo => 'back_halo',
+        BackModuleStyle.holoWings => 'back_wings',
+        BackModuleStyle.shieldCape => 'back_cape',
+        _ => 'back_module',
+      },
+    )..position = vm.Vector3(0, 0.31, -0.09 * chestDepthScale);
+    torsoPivot.add(backModuleNode);
+
+    switch (profile.backModule) {
+      case BackModuleStyle.none:
+        break;
+      case BackModuleStyle.jetThrusters:
+        final jetpack = NaviModelAssets.clonePart('Part_BackJetpack', reskin: reskin);
+        if (jetpack != null) backModuleNode.add(jetpack);
+      case BackModuleStyle.holoWings:
+        final jetpack = NaviModelAssets.clonePart('Part_BackJetpack', reskin: reskin);
+        if (jetpack != null) {
+          jetpack.scale = vm.Vector3.all(0.76);
+          backModuleNode.add(jetpack);
+        }
+        final wingBatch = MeshBatcher();
+        final wingMat = PhysicallyBasedMaterial()
+          ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.50)
+          ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.72)
+          ..alphaMode = AlphaMode.blend
+          ..metallicFactor = 0.0
+          ..roughnessFactor = 0.16;
+        glowMaterials.add(wingMat);
+        final upperWingRaw = SculptedGeometry.sweptBladeRaw(
+          length: 0.56,
+          rootChord: 0.14,
+          tipChord: 0.024,
+          thickness: 0.018,
+          sweepZ: -0.12,
+        );
+        final lowerWingRaw = SculptedGeometry.sweptBladeRaw(
+          length: 0.38,
+          rootChord: 0.10,
+          tipChord: 0.016,
+          thickness: 0.014,
+          sweepZ: -0.08,
+        );
+        for (final side in [-1.0, 1.0]) {
+          wingBatch.add(
+            wingMat,
+            upperWingRaw,
+            position: vm.Vector3(side * 0.065, 0.055, -0.04),
+            rotation: vm.Quaternion.euler(side * 0.24, -0.10, -side * 1.16),
+          );
+          wingBatch.add(
+            wingMat,
+            lowerWingRaw,
+            position: vm.Vector3(side * 0.058, -0.032, -0.04),
+            rotation: vm.Quaternion.euler(side * 0.18, -0.08, -side * 1.46),
+          );
+        }
+        wingBatch.flushInto(backModuleNode, prefix: 'back');
+      case BackModuleStyle.dataHalo:
+        backModuleNode.position = vm.Vector3(0, 0.35, -0.18);
+        final haloBatch = MeshBatcher();
+        final haloRot = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2);
+        haloBatch.add(
+          secondaryMat,
+          SculptedGeometry.torusRaw(radius: 0.32, tubeRadius: 0.015, radialSegments: 26, tubularSegments: 10),
+          rotation: haloRot,
+        );
+        haloBatch.add(
+          glowMat,
+          SculptedGeometry.torusRaw(radius: 0.28, tubeRadius: 0.010, radialSegments: 24, tubularSegments: 8),
+          rotation: haloRot,
+        );
+        final crystalRaw = SculptedGeometry.sphereRaw(radius: 0.038, segments: 8, rings: 6);
+        for (var i = 0; i < 4; i++) {
+          final a = i * math.pi / 2;
+          haloBatch.add(
+            accentCeramicMat,
+            crystalRaw,
+            position: vm.Vector3(math.cos(a) * 0.32, math.sin(a) * 0.32, 0),
+          );
+        }
+        haloBatch.flushInto(backModuleNode, prefix: 'back');
+      case BackModuleStyle.shieldCape:
+        backModuleNode.position = vm.Vector3(0, 0.39, -0.088 * chestDepthScale);
+        final capeBatch = MeshBatcher();
+        final capeFabricMat = PhysicallyBasedMaterial()
+          ..baseColorFactor = colorToLinearVec4(armorBaseColor)
+          ..metallicFactor = 0.02
+          ..roughnessFactor = 0.84
+          ..clearcoat = 0.0;
+        armorMaterials.add(capeFabricMat);
+        capeBatch.add(
+          capeFabricMat,
+          SculptedGeometry.drapedCapeRaw(
+            length: 0.84,
+            topRadiusX: 0.148 * torsoScaleX,
+            bottomRadiusX: 0.35,
+            topArc: math.pi * 0.86,
+            bottomArc: math.pi * 0.64,
+            topWrapDepth: 0.096,
+            bottomWrapDepth: 0.105,
+            backFlare: 0.22,
+            foldDepth: 0.064,
+            thickness: 0.007,
+            widthSegments: 24,
+            heightSegments: 12,
+          ),
+        );
+        capeBatch.add(
+          secondaryMat,
+          SculptedGeometry.drapedCapeHemTrimRaw(
+            length: 0.84,
+            bandHeight: 0.028,
+            topRadiusX: 0.148 * torsoScaleX,
+            bottomRadiusX: 0.35,
+            topArc: math.pi * 0.86,
+            bottomArc: math.pi * 0.64,
+            topWrapDepth: 0.096,
+            bottomWrapDepth: 0.105,
+            backFlare: 0.22,
+            foldDepth: 0.064,
+            thickness: 0.011,
+            widthSegments: 24,
+          ),
+        );
+        capeBatch.add(
+          secondaryMat,
+          SculptedGeometry.curvedBandRaw(
+            radiusX: 0.120 * torsoScaleX,
+            radiusZ: 0.094 * chestDepthScale,
+            height: 0.028,
+            thickness: 0.009,
+            arcRadians: math.pi * 1.18,
+            yCurveBow: -0.008,
+            segments: 18,
+          ),
+          position: vm.Vector3(0, 0.012, 0.082 * chestDepthScale),
+          rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi),
+        );
+        capeBatch.flushInto(backModuleNode, prefix: 'back');
+    }
+
+    // 6. ARTICULATED LEGS & HARD-SURFACE BOOTS (PosX/NegX swapped after 180° Y-flip!)
+    final leftLegPivot = Node(name: 'left_leg')..position = vm.Vector3(-0.082, 0.82, 0);
+    bodyPivot.add(leftLegPivot);
+    final lThigh = NaviModelAssets.clonePart('Part_Thigh_PosX', reskin: reskin);
+    if (lThigh != null) leftLegPivot.add(lThigh);
+    final leftKneePivot = Node(name: 'left_leg_knee')..position = vm.Vector3(-0.046, -0.35, 0);
+    leftLegPivot.add(leftKneePivot);
+    final lShin = NaviModelAssets.clonePart('Part_ShinBoot_PosX', reskin: reskin);
+    if (lShin != null) leftKneePivot.add(lShin);
+
+    final rightLegPivot = Node(name: 'right_leg')..position = vm.Vector3(0.082, 0.82, 0);
+    bodyPivot.add(rightLegPivot);
+    final rThigh = NaviModelAssets.clonePart('Part_Thigh_NegX', reskin: reskin);
+    if (rThigh != null) rightLegPivot.add(rThigh);
+    final rightKneePivot = Node(name: 'right_leg_knee')..position = vm.Vector3(0.046, -0.35, 0);
+    rightLegPivot.add(rightKneePivot);
+    final rShin = NaviModelAssets.clonePart('Part_ShinBoot_NegX', reskin: reskin);
+    if (rShin != null) rightKneePivot.add(rShin);
+
+    // 7. SHARED VFX NODES (barrier, buster charge absorption streaks, focus rings)
+    final vfx = _attachSharedVfxNodes(root, weaponNode, glowMat);
+
+    return NaviRig(
+      root: root,
+      bodyPivot: bodyPivot,
+      torsoPivot: torsoPivot,
+      headNode: headNode,
+      leftArmPivot: leftArmPivot,
+      leftElbowPivot: leftElbowPivot,
+      rightArmPivot: rightArmPivot,
+      rightElbowPivot: rightElbowPivot,
+      leftLegPivot: leftLegPivot,
+      leftKneePivot: leftKneePivot,
+      rightLegPivot: rightLegPivot,
+      rightKneePivot: rightKneePivot,
+      rightHandNode: rightHandNode,
+      busterMorphNode: busterMorphNode,
+      weaponNode: weaponNode,
+      backModuleNode: backModuleNode,
+      barrierNode: vfx.barrierNode,
+      chargeAuraNode: vfx.chargeAuraNode,
+      chargeGatherMotes: vfx.chargeGatherMotes,
+      chargeFullShellNode: vfx.chargeFullShellNode,
+      muzzleChargeNode: vfx.muzzleChargeNode,
+      muzzleOrbNode: vfx.muzzleOrbNode,
+      muzzleRingNode: vfx.muzzleRingNode,
+      chargeRingMat: vfx.chargeRingMat,
+      chargeGatherMat: vfx.chargeGatherMat,
+      muzzleCoreMat: vfx.muzzleCoreMat,
+      chargeFullShellMat: vfx.chargeFullShellMat,
+      focusRingA: vfx.focusRingA,
+      focusRingB: vfx.focusRingB,
+      baseRingNode: baseRingNode,
+      armorMaterials: armorMaterials,
+      glowMaterials: glowMaterials,
+      baseGlowColor: profile.glowColor,
+    );
+  }
+
+  static Node _buildBusterMorphNode({
+    required PhysicallyBasedMaterial primaryMat,
+    required PhysicallyBasedMaterial secondaryMat,
+    required PhysicallyBasedMaterial darkMachinedMat,
+    required PhysicallyBasedMaterial titaniumJointMat,
+    required PhysicallyBasedMaterial glowMat,
+    required PhysicallyBasedMaterial whiteCoreMat,
+  }) {
+    final busterMorphNode = Node(name: 'buster_morph')..visible = false;
+    final busterBatch = MeshBatcher();
+    busterBatch.add(
+      primaryMat,
+      SculptedGeometry.cuffCollarRaw(
+        radiusX: 0.062,
+        radiusZ: 0.064,
+        height: 0.068,
+        topFlare: 1.06,
+        grooveDepth: 0.006,
+        segments: 22,
+      ),
+      position: vm.Vector3(0, -0.032, 0),
+    );
+    busterBatch.add(
+      darkMachinedMat,
+      SculptedGeometry.loftRaw(
+        const [
+          LoftRing(y: -0.352, rx: 0.056, rz: 0.058, superellipse: 2.3, hardEdge: true),
+          LoftRing(y: -0.300, rx: 0.068, rz: 0.070, superellipse: 2.2),
+          LoftRing(y: -0.200, rx: 0.078, rz: 0.080, superellipse: 2.2),
+          LoftRing(y: -0.115, rx: 0.074, rz: 0.076, superellipse: 2.2),
+          LoftRing(y: -0.062, rx: 0.058, rz: 0.060, superellipse: 2.1),
+        ],
+        segments: 24,
+      ),
+    );
+    final cowlRaw = SculptedGeometry.armorShellRaw(
+      radiusX: 0.088,
+      radiusZ: 0.090,
+      height: 0.258,
+      thickness: 0.013,
+      arcBottom: math.pi * 0.62,
+      arcMid: math.pi * 0.74,
+      arcTop: math.pi * 0.68,
+      bulgeMid: 0.012,
+      bottomScale: 0.76,
+      topScale: 0.80,
+      yBowBottom: -0.014,
+      yBowTop: 0.010,
+      centerRidge: 0.010,
+      arcSegments: 14,
+      heightSegments: 5,
+    );
+    for (final shroudAngle in [0.0, math.pi]) {
+      busterBatch.add(
+        primaryMat,
+        cowlRaw,
+        position: vm.Vector3(0, -0.202, 0),
+        rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), shroudAngle),
+      );
+    }
+    busterBatch.add(
+      darkMachinedMat,
+      SculptedGeometry.beveledPlateRaw(
+        width: 0.020,
+        height: 0.165,
+        depth: 0.026,
+        topWidthScale: 0.80,
+        bevel: 0.004,
+        superellipse: 2.8,
+        segments: 10,
+      ),
+      position: vm.Vector3(0, -0.185, 0.092),
+    );
+    busterBatch.add(
+      titaniumJointMat,
+      SculptedGeometry.sweptBladeRaw(
+        length: 0.155,
+        rootChord: 0.032,
+        tipChord: 0.010,
+        thickness: 0.011,
+        sweepZ: 0.014,
+      ),
+      position: vm.Vector3(0, -0.108, 0.096),
+      rotation: vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi),
+    );
+    busterBatch.add(
+      glowMat,
+      SculptedGeometry.sphereRaw(radius: 0.0085, segments: 8, rings: 6),
+      position: vm.Vector3(0, -0.264, 0.104),
+    );
+    final chamberRaw = SculptedGeometry.beveledPlateRaw(
+      width: 0.012,
+      height: 0.132,
+      depth: 0.028,
+      bevel: 0.003,
+      superellipse: 2.8,
+      segments: 8,
+    );
+    final filamentRaw = SculptedGeometry.beveledPlateRaw(
+      width: 0.006,
+      height: 0.114,
+      depth: 0.010,
+      bevel: 0.001,
+      segments: 8,
+    );
+    final louverRaw = SculptedGeometry.beveledPlateRaw(
+      width: 0.014,
+      height: 0.011,
+      depth: 0.044,
+      bevel: 0.002,
+      segments: 8,
+    );
+    for (final side in [-1.0, 1.0]) {
+      busterBatch.add(glowMat, chamberRaw, position: vm.Vector3(side * 0.077, -0.198, 0));
+      busterBatch.add(whiteCoreMat, filamentRaw, position: vm.Vector3(side * 0.082, -0.198, 0));
+      for (final ribY in [-0.154, -0.198, -0.242]) {
+        busterBatch.add(titaniumJointMat, louverRaw, position: vm.Vector3(side * 0.082, ribY, 0));
+      }
+    }
+    busterBatch.add(
+      secondaryMat,
+      SculptedGeometry.loftRaw(
+        const [
+          LoftRing(y: -0.368, rx: 0.058, rz: 0.060, superellipse: 2.2, hardEdge: true),
+          LoftRing(y: -0.352, rx: 0.069, rz: 0.071, superellipse: 2.2, hardEdge: true),
+          LoftRing(y: -0.334, rx: 0.066, rz: 0.068, superellipse: 2.2),
+        ],
+        segments: 22,
+      ),
+    );
+    busterBatch.add(
+      titaniumJointMat,
+      SculptedGeometry.loftRaw(
+        const [
+          LoftRing(y: -0.380, rx: 0.050, rz: 0.052, superellipse: 2.15, hardEdge: true),
+          LoftRing(y: -0.356, rx: 0.053, rz: 0.055, superellipse: 2.15),
+        ],
+        segments: 20,
+      ),
+    );
+    busterBatch.add(
+      darkMachinedMat,
+      SculptedGeometry.cylinderRaw(
+        bottomRadius: 0.043,
+        topRadius: 0.043,
+        height: 0.022,
+        radialSegments: 18,
+      ),
+      position: vm.Vector3(0, -0.371, 0),
+    );
+    busterBatch.add(
+      glowMat,
+      SculptedGeometry.sphereRaw(radius: 0.036, segments: 14, rings: 10),
+      position: vm.Vector3(0, -0.373, 0),
+      scale: vm.Vector3(1.0, 0.48, 1.0),
+    );
+    busterBatch.add(
+      whiteCoreMat,
+      SculptedGeometry.sphereRaw(radius: 0.020, segments: 10, rings: 8),
+      position: vm.Vector3(0, -0.379, 0),
+      scale: vm.Vector3(1.0, 0.40, 1.0),
+    );
+    busterBatch.flushInto(busterMorphNode, prefix: 'buster');
+    return busterMorphNode;
+  }
+
+  static ({
+    Node barrierNode,
+    Node chargeAuraNode,
+    List<Node> chargeGatherMotes,
+    Node chargeFullShellNode,
+    Node muzzleChargeNode,
+    Node muzzleOrbNode,
+    Node muzzleRingNode,
+    PhysicallyBasedMaterial chargeRingMat,
+    PhysicallyBasedMaterial chargeGatherMat,
+    PhysicallyBasedMaterial muzzleCoreMat,
+    PhysicallyBasedMaterial chargeFullShellMat,
+    Node focusRingA,
+    Node focusRingB,
+  }) _attachSharedVfxNodes(
+    Node root,
+    Node weaponNode,
+    PhysicallyBasedMaterial glowMat,
+  ) {
+    final barrierMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF00F0FF), alphaOverride: 0.20)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 0.60)
+      ..alphaMode = AlphaMode.blend
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.12;
+
+    final barrierNode = Node(
+      name: 'barrier_dome',
+      mesh: Mesh(_sharedBarrierGeo, barrierMat),
+    )
+      ..position = vm.Vector3(0, 0.90, 0)
+      ..visible = false;
+    root.add(barrierNode);
+
+    final chargeRingMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF00E5FF), alphaOverride: 0.45)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 0.95)
+      ..alphaMode = AlphaMode.blend
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.14;
+
+    final chargeGatherMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF80F8FF), alphaOverride: 0.85)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 1.35)
+      ..alphaMode = AlphaMode.blend
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.12;
+
+    final muzzleCoreMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF80F8FF), alphaOverride: 0.90)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFF00E5FF), intensity: 1.4)
+      ..alphaMode = AlphaMode.blend
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.10;
+
+    final chargeFullShellMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFFFFD600), alphaOverride: 0.22)
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFD600), intensity: 1.35)
+      ..alphaMode = AlphaMode.blend
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.12;
+
+    final chargeAuraNode = Node(name: 'charge_aura')..visible = false;
+    root.add(chargeAuraNode);
+
+    final chargeFullShellNode = Node(
+      name: 'charge_full_shell',
+      mesh: Mesh(_sharedChargeShellGeo, chargeFullShellMat),
+    )
+      ..position = vm.Vector3(0, 0.05, 0)
+      ..visible = false;
+    root.add(chargeFullShellNode);
+
+    final muzzleChargeNode = Node(name: 'muzzle_charge')
+      ..position = vm.Vector3(0, -0.388, 0)
+      ..visible = false;
+    final muzzleOrbNode = Node(mesh: Mesh(_sharedMuzzleOrbGeo, muzzleCoreMat));
+    muzzleChargeNode.add(muzzleOrbNode);
+    final muzzleRingNode = Node(mesh: Mesh(_sharedMuzzleRingGeo, chargeRingMat))..visible = false;
+    muzzleChargeNode.add(muzzleRingNode);
+
+    final chargeGatherMotes = <Node>[];
+    for (var i = 0; i < 12; i++) {
+      final streak = Node(mesh: Mesh(_sharedStreakGeo, chargeGatherMat))..visible = false;
+      muzzleChargeNode.add(streak);
+      chargeGatherMotes.add(streak);
+    }
+    weaponNode.add(muzzleChargeNode);
+
+    final focusRingA = Node(
+      name: 'focus_ring_a',
+      mesh: Mesh(_sharedFocusRingAGeo, glowMat),
+    )
+      ..position = vm.Vector3(0, 0.96, 0)
+      ..visible = false;
+    final focusRingB = Node(
+      name: 'focus_ring_b',
+      mesh: Mesh(_sharedFocusRingBGeo, chargeRingMat),
+    )
+      ..position = vm.Vector3(0, 0.96, 0)
+      ..visible = false;
+    root.add(focusRingA);
+    root.add(focusRingB);
+
+    return (
+      barrierNode: barrierNode,
+      chargeAuraNode: chargeAuraNode,
+      chargeGatherMotes: chargeGatherMotes,
+      chargeFullShellNode: chargeFullShellNode,
+      muzzleChargeNode: muzzleChargeNode,
+      muzzleOrbNode: muzzleOrbNode,
+      muzzleRingNode: muzzleRingNode,
+      chargeRingMat: chargeRingMat,
+      chargeGatherMat: chargeGatherMat,
+      muzzleCoreMat: muzzleCoreMat,
+      chargeFullShellMat: chargeFullShellMat,
+      focusRingA: focusRingA,
+      focusRingB: focusRingB,
+    );
+  }
+
+  static NaviRig _buildProceduralFallback(NetNaviProfile profile) {
     // ---- REALISTIC LAYERED PBR MATERIALS (crisp separation + lightweight WebGL2 shaders!) ----
     // On WebGL2 (`kIsWeb`), dual-lobe clearcoat is expensive per fragment; compensate with crisp
     // single-lobe roughness/specular so glossy anime armor & gold trim still shine identically!

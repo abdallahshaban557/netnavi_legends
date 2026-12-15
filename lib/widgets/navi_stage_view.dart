@@ -6,6 +6,7 @@ import 'package:netnavi_legends/models/assistant_models.dart';
 import 'package:netnavi_legends/models/navi_models.dart';
 import 'package:netnavi_legends/scene/cyber_arena_builder.dart';
 import 'package:netnavi_legends/scene/navi_mesh_builder.dart';
+import 'package:netnavi_legends/scene/navi_model_assets.dart';
 
 /// Interactive 3D `flutter_scene` viewer that renders a custom [NetNaviProfile]
 /// on an illuminated cyber-pedestal with drag-to-orbit, zoom, and live emotes.
@@ -91,6 +92,7 @@ class _NaviStageViewState extends State<NaviStageView> {
   Future<void> _initScene() async {
     try {
       await Scene.initializeStaticResources();
+      await NaviModelAssets.preload();
       if (!mounted) return;
       _stage = NaviStudioStage.attachTo(_scene, widget.profile.glowColor);
       _rebuildNaviRig(widget.profile);

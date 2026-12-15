@@ -7,6 +7,7 @@ import 'package:netnavi_legends/battle/battle_engine.dart';
 import 'package:netnavi_legends/models/battle_chips.dart';
 import 'package:netnavi_legends/models/navi_models.dart';
 import 'package:netnavi_legends/scene/cyber_arena_builder.dart';
+import 'package:netnavi_legends/scene/navi_model_assets.dart';
 import 'package:netnavi_legends/widgets/game_ui.dart';
 
 class BattleResult {
@@ -67,6 +68,7 @@ class _BattleScreenState extends State<BattleScreen> {
   Future<void> _initArena() async {
     try {
       await Scene.initializeStaticResources();
+      await NaviModelAssets.preload();
       if (!mounted) return;
       _scene.renderQuality.tier = RenderQualityTier.medium;
       final stage = CyberArenaStage.attachTo(_scene);
