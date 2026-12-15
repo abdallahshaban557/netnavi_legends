@@ -3,38 +3,70 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
-/// Preloads and caches the articulated Blender 3D base NetNavi model
-/// (`assets/models/aero_netnavi.glb`) compiled by `flutter_scene`'s build hook.
+/// Preloads and caches all modular Blender 3D asset packs compiled by
+/// `flutter_scene`'s build hook (`hook/build.dart`):
 ///
-/// Every character instance clones the 14 per-limb template nodes synchronously
-/// (sharing GPU geometry & 1024×1024 UV face/eye textures across the entire
-/// roster) and reassigns per-character PBR materials cleanly by material name.
+/// - `assets/models/aero_netnavi.glb`      — 14 articulated NetNavi base limbs (`Part_*`)
+/// - `assets/models/navi_accessories.glb`  — Helmet crests, Back modules, Mega Buster morph (`Acc_*`)
+/// - `assets/models/battle_assets.glb`     — Arm weapons, Projectiles, Elemental & Combat VFX (`Vfx_*`)
+/// - `assets/models/stage_assets.glb`      — Studio Pedestal, Cyber Arena Deck & Beveled Panel (`Stage_*`)
+///
+/// Every game instance clones preloaded template nodes synchronously (sharing
+/// heavy GPU geometry & texture buffers across the roster and battle entities)
+/// while reskinning per-instance PBR materials cleanly by material name.
 class NaviModelAssets {
   NaviModelAssets._();
 
   static const String baseModelAssetPath = 'assets/models/aero_netnavi.glb';
+  static const String accessoriesAssetPath = 'assets/models/navi_accessories.glb';
+  static const String battleAssetsPath = 'assets/models/battle_assets.glb';
+  static const String stageAssetsPath = 'assets/models/stage_assets.glb';
 
   static Future<void>? _loadFuture;
-  static bool _loaded = false;
-  static final Map<String, Node> _parts = {};
+  static bool _baseLoaded = false;
+  static final Map<String, Node> _assets = {};
 
-  /// Whether the 14-limb Blender master character template is loaded & ready.
-  static bool get isLoaded => _loaded && _parts.isNotEmpty;
+  /// Whether the 14-limb Blender master character base is loaded & ready.
+  static bool get isLoaded => _baseLoaded && _assets.containsKey('Part_Torso');
 
-  /// Idempotently preloads `assets/models/aero_netnavi.glb` into memory so
-  /// [NaviMeshBuilder.build] can construct characters synchronously at 0 ms cost.
+  /// Returns whether a named Blender asset (`Part_*`, `Acc_*`, `Vfx_*`, `Stage_*`)
+  /// is preloaded and ready for synchronous cloning.
+  static bool hasAsset(String name) => _assets.containsKey(name);
+
+  /// Idempotently preloads all 4 Blender `.glb` asset packs in parallel so
+  /// character, weapon, VFX, and stage builders run synchronously at 0 ms cost.
   static Future<void> preload() {
-    if (_loaded) return Future<void>.value();
-    return _loadFuture ??= _doLoad();
+    if (_baseLoaded) return Future<void>.value();
+    return _loadFuture ??= _doLoadAll();
   }
 
-  static Future<void> _doLoad() async {
+  static Future<void> _doLoadAll() async {
+    await Future.wait([
+      _loadPack(baseModelAssetPath, requiredPrefixes: const ['Part_'], markBase: true),
+      _loadPack(accessoriesAssetPath, requiredPrefixes: const ['Acc_']),
+      _loadPack(battleAssetsPath, requiredPrefixes: const ['Vfx_']),
+      _loadPack(stageAssetsPath, requiredPrefixes: const ['Stage_']),
+    ]);
+    if (!_baseLoaded) {
+      _loadFuture = null;
+    }
+  }
+
+  static Future<void> _loadPack(
+    String assetPath, {
+    required List<String> requiredPrefixes,
+    bool markBase = false,
+  }) async {
     try {
-      final root = await loadScene(baseModelAssetPath);
-      final discovered = <String, Node>{};
+      final root = await loadScene(assetPath);
+      var count = 0;
       void walk(Node n) {
-        if (n.name.startsWith('Part_') && n.mesh != null) {
-          discovered[n.name] = n;
+        if (n.mesh != null) {
+          final cleanName = n.name.split('.').first;
+          if (requiredPrefixes.any(cleanName.startsWith)) {
+            _assets[cleanName] = n;
+            count++;
+          }
         }
         for (final child in n.children) {
           walk(child);
@@ -42,46 +74,39 @@ class NaviModelAssets {
       }
 
       walk(root);
-      if (discovered.length >= 14) {
-        _parts
-          ..clear()
-          ..addAll(discovered);
-        _loaded = true;
-      } else {
-        debugPrint(
-          'NaviModelAssets: expected 14 Part_* limbs in $baseModelAssetPath, '
-          'found ${discovered.length}: ${discovered.keys.join(', ')}',
-        );
+      if (markBase && count >= 14) {
+        _baseLoaded = true;
       }
     } catch (e) {
-      debugPrint('NaviModelAssets: could not load $baseModelAssetPath ($e); using procedural fallback.');
-      _loadFuture = null;
+      debugPrint('NaviModelAssets: could not load $assetPath ($e); using procedural fallback.');
     }
   }
 
-  /// Clones a single named Blender limb (`Part_Torso`, `Part_HeadFace`, etc.)
-  /// with its vertices centered on the joint pivot and rotated 180° around Y so
-  /// Blender's forward axis aligns with `flutter_scene`'s `+Z` forward axis,
-  /// then reskins its material slots via [reskin].
+  /// Clones a single named Blender asset (`Part_*`, `Acc_*`, `Vfx_*`, `Stage_*`)
+  /// centered at its exported origin, optionally rotating 180° around Y so
+  /// Blender's forward (`-Y`) aligns with `flutter_scene`'s `+Z` forward axis,
+  /// and reskins its material slots via [reskin].
   static Node? clonePart(
-    String partName, {
-    required Material Function(String materialName, Material original) reskin,
+    String assetName, {
+    bool flipZForward = true,
+    Material Function(String materialName, Material original)? reskin,
   }) {
-    final template = _parts[partName];
+    final template = _assets[assetName];
     if (template == null) return null;
 
     // `flutter_scene`'s glTF importer negates Z when converting right-handed
-    // glTF to its native space; a 180° Y rotation restores exact `+Z` forward
-    // orientation for every limb (note: this also mirrors local X -> -X, so
-    // Blender `NegX` limbs mount onto `+X` right pivots and `PosX` onto `-X`).
+    // glTF to native space; a 180° Y rotation restores exact `+Z` forward
+    // orientation for forward-facing Blender assets.
     final cloned = template.clone(recursive: false)
-      ..localTransform = vm.Matrix4.compose(
-        vm.Vector3.zero(),
-        vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi),
-        vm.Vector3.all(1.0),
-      );
+      ..localTransform = flipZForward
+          ? vm.Matrix4.compose(
+              vm.Vector3.zero(),
+              vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi),
+              vm.Vector3.all(1.0),
+            )
+          : vm.Matrix4.identity();
     final mesh = cloned.mesh;
-    if (mesh != null) {
+    if (mesh != null && reskin != null) {
       for (final prim in mesh.primitives) {
         final orig = prim.material;
         prim.material = reskin(orig.name, orig);

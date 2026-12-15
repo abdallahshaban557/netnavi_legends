@@ -2,9 +2,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_scene/scene.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Material;
 import 'package:vector_math/vector_math.dart' as vm;
 import 'package:netnavi_legends/models/navi_models.dart';
+import 'package:netnavi_legends/scene/navi_model_assets.dart';
 
 /// Builds a right-handed rotation quaternion aiming local `+Z` from [from] to [target],
 /// used to aim [RectAreaLightComponent] studio softboxes precisely at the scene.
@@ -362,19 +363,6 @@ class CyberArenaStage {
       ..clearcoatRoughness = 0.20;
     final deckW = cols * tileSpacing + 0.52;
     final deckD = rows * tileSpacing + 0.52;
-    scene.add(
-      Node(
-        name: 'arena_deck',
-        mesh: Mesh(CuboidGeometry(vm.Vector3(deckW, 0.14, deckD)), deckMat),
-      )..position = vm.Vector3(0, -0.09, 0),
-    );
-    // Lower stepped under-chassis apron for architectural depth
-    scene.add(
-      Node(
-        name: 'arena_deck_apron',
-        mesh: Mesh(CuboidGeometry(vm.Vector3(deckW + 0.36, 0.12, deckD + 0.36)), deckTrimMat),
-      )..position = vm.Vector3(0, -0.22, 0),
-    );
 
     // Crisp neon territory border rails (batched into 2 draw calls total: 1 cyan, 1 red)
     final cyanBeamMat = PhysicallyBasedMaterial()
@@ -391,39 +379,67 @@ class CyberArenaStage {
       ..baseColorFactor = colorToLinearVec4(const Color(0xFFD8F0FF))
       ..emissiveFactor = colorToHdrVec4(const Color(0xFF7AD8FF), intensity: 0.45);
 
-    scene.add(
-      Node(
-        name: 'arena_cyan_rails',
-        mesh: Mesh(
-          _buildMergedBoxes([
-            (cx: -2.24, cy: -0.025, cz: -2.42, sx: 4.38, sy: 0.055, sz: 0.075),
-            (cx: -2.24, cy: -0.025, cz: 2.42, sx: 4.38, sy: 0.055, sz: 0.075),
-            (cx: -deckW * 0.5 + 0.03, cy: -0.025, cz: 0.0, sx: 0.075, sy: 0.055, sz: deckD - 0.10),
-          ]),
-          cyanBeamMat,
+    // Use Blender `Stage_ArenaDeckFrame` when preloaded (1 single draw call replacing 5 procedural deck/rail meshes!)
+    final blenderArenaDeck = NaviModelAssets.clonePart(
+      'Stage_ArenaDeckFrame',
+      flipZForward: false,
+      reskin: (matName, orig) {
+        if (matName.startsWith('Inv_ArenaFrame')) return deckMat;
+        if (matName.startsWith('Inv_CyanGlow')) return cyanBeamMat;
+        if (matName.startsWith('Inv_CrimsonArmor')) return redBeamMat;
+        if (matName.startsWith('Inv_WhiteHot')) return centerLineMat;
+        return orig;
+      },
+    );
+    if (blenderArenaDeck != null) {
+      blenderArenaDeck.name = 'arena_blender_deck';
+      scene.add(blenderArenaDeck);
+    } else {
+      scene.add(
+        Node(
+          name: 'arena_deck',
+          mesh: Mesh(CuboidGeometry(vm.Vector3(deckW, 0.14, deckD)), deckMat),
+        )..position = vm.Vector3(0, -0.09, 0),
+      );
+      scene.add(
+        Node(
+          name: 'arena_deck_apron',
+          mesh: Mesh(CuboidGeometry(vm.Vector3(deckW + 0.36, 0.12, deckD + 0.36)), deckTrimMat),
+        )..position = vm.Vector3(0, -0.22, 0),
+      );
+      scene.add(
+        Node(
+          name: 'arena_cyan_rails',
+          mesh: Mesh(
+            _buildMergedBoxes([
+              (cx: -2.24, cy: -0.025, cz: -2.42, sx: 4.38, sy: 0.055, sz: 0.075),
+              (cx: -2.24, cy: -0.025, cz: 2.42, sx: 4.38, sy: 0.055, sz: 0.075),
+              (cx: -deckW * 0.5 + 0.03, cy: -0.025, cz: 0.0, sx: 0.075, sy: 0.055, sz: deckD - 0.10),
+            ]),
+            cyanBeamMat,
+          ),
         ),
-      ),
-    );
-    scene.add(
-      Node(
-        name: 'arena_red_rails',
-        mesh: Mesh(
-          _buildMergedBoxes([
-            (cx: 2.24, cy: -0.025, cz: -2.42, sx: 4.38, sy: 0.055, sz: 0.075),
-            (cx: 2.24, cy: -0.025, cz: 2.42, sx: 4.38, sy: 0.055, sz: 0.075),
-            (cx: deckW * 0.5 - 0.03, cy: -0.025, cz: 0.0, sx: 0.075, sy: 0.055, sz: deckD - 0.10),
-          ]),
-          redBeamMat,
+      );
+      scene.add(
+        Node(
+          name: 'arena_red_rails',
+          mesh: Mesh(
+            _buildMergedBoxes([
+              (cx: 2.24, cy: -0.025, cz: -2.42, sx: 4.38, sy: 0.055, sz: 0.075),
+              (cx: 2.24, cy: -0.025, cz: 2.42, sx: 4.38, sy: 0.055, sz: 0.075),
+              (cx: deckW * 0.5 - 0.03, cy: -0.025, cz: 0.0, sx: 0.075, sy: 0.055, sz: deckD - 0.10),
+            ]),
+            redBeamMat,
+          ),
         ),
-      ),
-    );
-    // Subtle luminous center territory seam along x = 0
-    scene.add(
-      Node(
-        name: 'arena_center_seam',
-        mesh: Mesh(CuboidGeometry(vm.Vector3(0.032, 0.03, deckD - 0.26)), centerLineMat),
-      )..position = vm.Vector3(0, 0.004, 0),
-    );
+      );
+      scene.add(
+        Node(
+          name: 'arena_center_seam',
+          mesh: Mesh(CuboidGeometry(vm.Vector3(0.032, 0.03, deckD - 0.26)), centerLineMat),
+        )..position = vm.Vector3(0, 0.004, 0),
+      );
+    }
 
     // 4 sleek low-profile machined corner anchor bollards (instanced: 3 draw calls total instead of 8)
     final bollardShafts = InstancedMesh(
@@ -447,8 +463,9 @@ class CyberArenaStage {
     scene.add(Node(name: 'corner_bollard_caps_red')..addComponent(InstancedMeshComponent(redBollardCaps)));
 
     // 18 precision-machined cyber panels (ONLY 2 draw calls per tile: merged titanium trim+seams & merged double-bevel pad; 36 total down from 126!)
-    final sharedTrimGeo = _getPanelTrimGeo();
-    final sharedPadGeo = _getPanelPadGeo();
+    final useBlenderPanel = NaviModelAssets.hasAsset('Stage_ArenaPanel');
+    final sharedTrimGeo = useBlenderPanel ? null : _getPanelTrimGeo();
+    final sharedPadGeo = useBlenderPanel ? null : _getPanelPadGeo();
     final panelTrimMat = PhysicallyBasedMaterial()
       ..baseColorFactor = colorToLinearVec4(const Color(0xFF132038))
       ..metallicFactor = 0.82
@@ -459,14 +476,25 @@ class CyberArenaStage {
       return List.generate(cols, (c) {
         final isLeft = c < 3;
         final mat = PhysicallyBasedMaterial()
-          ..metallicFactor = 0.56
-          ..roughnessFactor = kIsWeb ? 0.28 : 0.32
-          ..clearcoat = kIsWeb ? 0.0 : 0.16
-          ..clearcoatRoughness = 0.34;
+          ..metallicFactor = 0.52
+          ..roughnessFactor = kIsWeb ? 0.30 : 0.34
+          ..clearcoat = 0.0;
 
-        final panelRoot = Node(name: 'panel_${r}_$c')
-          ..add(Node(mesh: Mesh(sharedTrimGeo, panelTrimMat)))
-          ..add(Node(mesh: Mesh(sharedPadGeo, mat)));
+        final Node panelRoot;
+        final blenderTile = useBlenderPanel
+            ? NaviModelAssets.clonePart(
+                'Stage_ArenaPanel',
+                flipZForward: false,
+                reskin: (_, _) => mat,
+              )
+            : null;
+        if (blenderTile != null) {
+          panelRoot = Node(name: 'panel_${r}_$c')..add(blenderTile);
+        } else {
+          panelRoot = Node(name: 'panel_${r}_$c')
+            ..add(Node(mesh: Mesh(sharedTrimGeo!, panelTrimMat)))
+            ..add(Node(mesh: Mesh(sharedPadGeo!, mat)));
+        }
         scene.add(panelRoot);
 
         final visual = ArenaPanelVisual(
@@ -890,6 +918,51 @@ class NaviStudioStage {
       ..emissiveFactor = colorToHdrVec4(accentColor, intensity: 0.48)
       ..metallicFactor = 0.20
       ..roughnessFactor = 0.24;
+
+    // Use Blender `Stage_StudioPedestal` (1 single mesh draw call!) when preloaded!
+    final blenderPedestal = NaviModelAssets.clonePart(
+      'Stage_StudioPedestal',
+      flipZForward: false,
+      reskin: (matName, orig) {
+        if (matName.startsWith('Inv_PlinthDark')) return bevelDiscMat;
+        if (matName.startsWith('Inv_GoldTrim')) return goldTickMat;
+        if (matName.startsWith('Inv_CyanGlow') || matName.startsWith('Inv_AquaTrim')) {
+          return ringMat;
+        }
+        return orig;
+      },
+    );
+    if (blenderPedestal != null) {
+      // Blender pedestal top sits at Z = 0.18; shift down -0.18 so standing pad is flush at Y = 0.0!
+      blenderPedestal
+        ..name = 'studio_blender_pedestal'
+        ..position = vm.Vector3(0, -0.18, 0);
+      scene.add(blenderPedestal);
+
+      if (kIsWeb) {
+        final outerShadowMat = PhysicallyBasedMaterial()
+          ..baseColorFactor = vm.Vector4(0.008, 0.012, 0.024, 0.34)
+          ..metallicFactor = 0.0
+          ..roughnessFactor = 0.96
+          ..alphaMode = AlphaMode.blend;
+        scene.add(
+          Node(
+            name: 'pedestal_web_contact_shadow_outer',
+            mesh: Mesh(
+              CylinderGeometry(bottomRadius: 0.42, topRadius: 0.42, height: 0.001, radialSegments: 24),
+              outerShadowMat,
+            ),
+          )..position = vm.Vector3(0.01, 0.002, 0.01),
+        );
+      }
+
+      return NaviStudioStage(
+        outerRing: blenderPedestal,
+        innerRing: blenderPedestal,
+        accentLight: accentLight,
+        ringMaterial: ringMat,
+      );
+    }
 
     final pedSegs = kIsWeb ? 36 : 48;
 

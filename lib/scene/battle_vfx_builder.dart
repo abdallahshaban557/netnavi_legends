@@ -2,9 +2,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_scene/scene.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Material;
 import 'package:vector_math/vector_math.dart' as vm;
 import 'package:netnavi_legends/models/navi_models.dart';
+import 'package:netnavi_legends/scene/navi_model_assets.dart';
 import 'package:netnavi_legends/scene/sculpted_geometry.dart';
 
 /// Builds distinct, recognizable 3D attack models and temporary hand-mounted
@@ -1269,6 +1270,24 @@ class BattleVfxBuilder {
   /// (`heavy` adds swept dual barrel fins, exposed twin charge coils & lower
   /// recoil stabilizer blade).
   static Node buildArmCannonOverlay(Color accent, {bool heavy = false}) {
+    final blenderName = heavy ? 'Vfx_ArmHiCannon' : 'Vfx_ArmCannon';
+    if (NaviModelAssets.hasAsset(blenderName)) {
+      final glow = _cachedEmissive(accent, intensity: 1.65);
+      final root = Node(name: 'vfx_hand_cannon');
+      final part = NaviModelAssets.clonePart(
+        blenderName,
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_OrangeGlow')) return glow;
+          if (matName.startsWith('Inv_WhiteHot')) return _coreMat215;
+          return orig;
+        },
+      );
+      if (part != null) {
+        if (heavy) part.scale = vm.Vector3.all(1.12);
+        root.add(part);
+        return root;
+      }
+    }
     final root = Node(name: 'vfx_hand_cannon');
     final body = Node();
     if (heavy) {
@@ -1410,6 +1429,30 @@ class BattleVfxBuilder {
   /// emitter housing, compact forward-swept handguard, metallic root projector
   /// spine, and tri-layer razor-sharp stylized anime Cyber Katana blade!
   static Node buildArmSwordOverlay(Color accent, {double length = 1.05}) {
+    if (NaviModelAssets.hasAsset('Vfx_ArmSword')) {
+      final outerBladeMat = _cachedEmissive(accent, intensity: 1.50, alpha: 0.62);
+      final midBladeMat = _cachedEmissive(
+        _mixColor(accent, Colors.white, 0.32),
+        intensity: 1.78,
+        alpha: 0.88,
+      );
+      final root = Node(name: 'vfx_hand_sword');
+      final part = NaviModelAssets.clonePart(
+        'Vfx_ArmSword',
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_CyanAura')) return outerBladeMat;
+          if (matName.startsWith('Inv_CyanGlow')) return midBladeMat;
+          if (matName.startsWith('Inv_WhiteHot')) return _coreMat215;
+          return orig;
+        },
+      );
+      if (part != null) {
+        final lenScale = (length / 1.05).clamp(0.75, 1.35);
+        part.scale = vm.Vector3(1.0, lenScale, 1.0);
+        root.add(part);
+        return root;
+      }
+    }
     final root = Node(name: 'vfx_hand_sword');
     final outerBladeMat = _cachedEmissive(accent, intensity: 1.50, alpha: 0.62);
     final midBladeMat = _cachedEmissive(
@@ -1506,6 +1549,24 @@ class BattleVfxBuilder {
   /// prongs + micro-vanes, and radiant white-hot focal crystal at barrel tip
   /// (zero floating halo torus rings).
   static Node buildArmLaserEmitterOverlay(Color accent) {
+    if (NaviModelAssets.hasAsset('Vfx_ArmLaserEmitter')) {
+      final glow = _cachedEmissive(accent, intensity: 1.70);
+      final auraMat = _cachedEmissive(accent, intensity: 1.55, alpha: 0.54);
+      final root = Node(name: 'vfx_hand_laser');
+      final part = NaviModelAssets.clonePart(
+        'Vfx_ArmLaserEmitter',
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_MagentaGlow')) return glow;
+          if (matName.startsWith('Inv_MagentaAura')) return auraMat;
+          if (matName.startsWith('Inv_WhiteHot')) return _coreMat225;
+          return orig;
+        },
+      );
+      if (part != null) {
+        root.add(part);
+        return root;
+      }
+    }
     final root = Node(name: 'vfx_hand_laser');
     final glow = _cachedEmissive(accent, intensity: 1.70);
     final auraMat = _cachedEmissive(accent, intensity: 1.55, alpha: 0.54);
@@ -1610,6 +1671,23 @@ class BattleVfxBuilder {
     });
     final coreMat = whiteHot ? _bubbleCoreHotMat : _bubbleCoreMat;
 
+    if (NaviModelAssets.hasAsset('Vfx_DeletionBubble')) {
+      final part = NaviModelAssets.clonePart(
+        'Vfx_DeletionBubble',
+        flipZForward: false,
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_CyanAura')) return outerMat;
+          if (matName.startsWith('Inv_WhiteHot')) return coreMat;
+          return orig;
+        },
+      );
+      if (part != null) {
+        part.scale = vm.Vector3.all(radius);
+        root.add(part);
+        return root;
+      }
+    }
+
     root.add(
       Node(mesh: Mesh(_unitSphere14Geo, outerMat))
         ..scale = vm.Vector3.all(radius),
@@ -1656,6 +1734,25 @@ class BattleVfxBuilder {
       alpha: isHeavy ? 0.56 : 0.64,
     );
 
+    final blenderName = isHeavy ? 'Vfx_ChargedBuster' : 'Vfx_BusterShot';
+    if (NaviModelAssets.hasAsset(blenderName)) {
+      final part = NaviModelAssets.clonePart(
+        blenderName,
+        flipZForward: false,
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_CyanAura') || matName.startsWith('Inv_GoldGlow')) {
+            return shellMat;
+          }
+          if (matName.startsWith('Inv_WhiteHot')) return coreMat;
+          return orig;
+        },
+      );
+      if (part != null) {
+        body.add(part);
+        return root;
+      }
+    }
+
     if (!isHeavy) {
       body.add(Node(mesh: Mesh(_tapShellGeo, shellMat)));
       body.add(Node(mesh: Mesh(_tapCoreGeo, coreMat)));
@@ -1686,6 +1783,23 @@ class BattleVfxBuilder {
   static Node buildTileImpactFlare(Color color) {
     final root = Node(name: 'vfx_tile_impact');
     final outerMat = _cachedEmissive(color, intensity: 1.60, alpha: 0.66);
+
+    if (NaviModelAssets.hasAsset('Vfx_TileImpactFlare')) {
+      final part = NaviModelAssets.clonePart(
+        'Vfx_TileImpactFlare',
+        flipZForward: false,
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_CyanGlow')) return outerMat;
+          if (matName.startsWith('Inv_WhiteHot')) return _coreMatFade92;
+          return orig;
+        },
+      );
+      if (part != null) {
+        part.scale = vm.Vector3.all(1.38);
+        root.add(part);
+        return root;
+      }
+    }
 
     const halfSpan = 0.54;
     for (final side in [-1.0, 1.0]) {
@@ -1758,6 +1872,23 @@ class BattleVfxBuilder {
     }
     root.add(body);
 
+    final blenderShell = heavy ? 'Vfx_HiCannonShell' : 'Vfx_CannonShell';
+    if (NaviModelAssets.hasAsset(blenderShell)) {
+      final part = NaviModelAssets.clonePart(
+        blenderShell,
+        flipZForward: false,
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_OrangeGlow')) return glowMat;
+          if (matName.startsWith('Inv_OrangeAura')) return tailOuterMat;
+          return orig;
+        },
+      );
+      if (part != null) {
+        body.add(part);
+        return root;
+      }
+    }
+
     body.add(Node(mesh: Mesh(_shellSkirtGeo, _titaniumMat)));
     body.add(Node(mesh: Mesh(_shellBodyGeo, bodyMat)));
     body.add(Node(mesh: Mesh(_shellNoseGeo, _goldMat)));
@@ -1814,6 +1945,25 @@ class BattleVfxBuilder {
 
     final yaw = dir > 0 ? math.pi / 2 : -math.pi / 2;
 
+    if (NaviModelAssets.hasAsset('Vfx_SlashCrescent')) {
+      final part = NaviModelAssets.clonePart(
+        'Vfx_SlashCrescent',
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_CyanAura')) return outerMat;
+          if (matName.startsWith('Inv_WhiteHot')) return _coreMatFade98;
+          return orig;
+        },
+      );
+      if (part != null) {
+        final wrap = Node()
+          ..rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), yaw)
+          ..scale = vm.Vector3.all(scale * (cross ? 1.85 : 1.55));
+        wrap.add(part);
+        root.add(wrap);
+        return root;
+      }
+    }
+
     void addLayeredArc(double roll, double arcScale) {
       final arcNode = Node()
         ..rotation = vm.Quaternion.euler(yaw, 0, roll)
@@ -1837,6 +1987,14 @@ class BattleVfxBuilder {
   /// core spire, and radiant caldera base!
   static Node buildFireTower() {
     final root = Node(name: 'vfx_fire_tower');
+    if (NaviModelAssets.hasAsset('Vfx_FireTower')) {
+      final part = NaviModelAssets.clonePart('Vfx_FireTower', flipZForward: false);
+      if (part != null) {
+        part.scale = vm.Vector3.all(1.32);
+        root.add(part);
+        return root;
+      }
+    }
     root.add(Node(mesh: Mesh(_fireOuterGeo, _fireOuterMat)));
     root.add(Node(mesh: Mesh(_fireMidGeo, _fireMidMat)));
     root.add(Node(mesh: Mesh(_fireCoreGeo, _fireHotMat)));
@@ -1867,6 +2025,15 @@ class BattleVfxBuilder {
         dir > 0 ? math.pi / 2 : -math.pi / 2,
       );
     root.add(waveGroup);
+
+    if (NaviModelAssets.hasAsset('Vfx_AquaWave')) {
+      final part = NaviModelAssets.clonePart('Vfx_AquaWave');
+      if (part != null) {
+        part.scale = vm.Vector3.all(1.28);
+        waveGroup.add(part);
+        return root;
+      }
+    }
 
     waveGroup.add(Node(mesh: Mesh(_waveArchGeo, _waterMat)));
     waveGroup.add(Node(mesh: Mesh(_waveKeelGeo, _deepWaterMat)));
@@ -1901,6 +2068,14 @@ class BattleVfxBuilder {
   /// blazing white-gold gyro core, and 4 angled glowing cyan turbo-vanes!
   static Node buildAirHocDisc() {
     final root = Node(name: 'vfx_air_hoc');
+    if (NaviModelAssets.hasAsset('Vfx_AirHocDisc')) {
+      final part = NaviModelAssets.clonePart('Vfx_AirHocDisc', flipZForward: false);
+      if (part != null) {
+        part.scale = vm.Vector3.all(1.38);
+        root.add(part);
+        return root;
+      }
+    }
     root.add(Node(mesh: Mesh(_airHocBodyGeo, _cobaltMat)));
     root.add(Node(mesh: Mesh(_airHocDeckGeo, _pearlMat)));
     root.add(Node(mesh: Mesh(_airHocHubGeo, _titaniumMat)));
@@ -1928,6 +2103,23 @@ class BattleVfxBuilder {
   static Node buildLightningBolt(Color color) {
     final root = Node(name: 'vfx_lightning');
     final outer = _cachedEmissive(color, intensity: 1.65, alpha: 0.58);
+
+    if (NaviModelAssets.hasAsset('Vfx_LightningBolt')) {
+      final part = NaviModelAssets.clonePart(
+        'Vfx_LightningBolt',
+        flipZForward: false,
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_ElecYellow')) return outer;
+          if (matName.startsWith('Inv_WhiteHot')) return _coreMat235;
+          return orig;
+        },
+      );
+      if (part != null) {
+        part.scale = vm.Vector3(1.5, 2.35, 1.5);
+        root.add(part);
+        return root;
+      }
+    }
 
     void addConnectedArc(
       vm.Vector3 a,
@@ -2042,6 +2234,14 @@ class BattleVfxBuilder {
   /// sweeping wind-ribbon spirals, and 8 orbiting dual-tone razor leaf blades!
   static Node buildWoodTornado() {
     final root = Node(name: 'vfx_wood_tornado');
+    if (NaviModelAssets.hasAsset('Vfx_WoodTornado')) {
+      final part = NaviModelAssets.clonePart('Vfx_WoodTornado', flipZForward: false);
+      if (part != null) {
+        part.scale = vm.Vector3.all(1.38);
+        root.add(part);
+        return root;
+      }
+    }
     root.add(Node(mesh: Mesh(_tornadoOuterGeo, _tornadoOuterMat)));
     root.add(Node(mesh: Mesh(_tornadoInnerGeo, _tornadoInnerMat)));
 
@@ -2078,6 +2278,14 @@ class BattleVfxBuilder {
   /// blazing amber-gold detonator lenses!
   static Node buildCrackerBomb() {
     final root = Node(name: 'vfx_cracker_bomb');
+    if (NaviModelAssets.hasAsset('Vfx_CrackerBomb')) {
+      final part = NaviModelAssets.clonePart('Vfx_CrackerBomb', flipZForward: false);
+      if (part != null) {
+        part.scale = vm.Vector3.all(1.12);
+        root.add(part);
+        return root;
+      }
+    }
     root.add(
       Node(mesh: Mesh(_unitSphere14Geo, _bombCrimsonMat))
         ..scale = vm.Vector3.all(0.255),
@@ -2116,6 +2324,14 @@ class BattleVfxBuilder {
   /// the nose, and tri-layer reentry comet tail!
   static Node buildMeteor() {
     final root = Node(name: 'vfx_meteor');
+    if (NaviModelAssets.hasAsset('Vfx_Meteor')) {
+      final part = NaviModelAssets.clonePart('Vfx_Meteor', flipZForward: false);
+      if (part != null) {
+        part.scale = vm.Vector3.all(1.35);
+        root.add(part);
+        return root;
+      }
+    }
     root.add(Node(mesh: Mesh(_meteorRockGeo, _meteorShellMat)));
     root.add(
       Node(mesh: Mesh(_unitSphere14Geo, _coreMat215))
@@ -2151,6 +2367,24 @@ class BattleVfxBuilder {
       intensity: 1.68,
       alpha: 0.78,
     );
+
+    if (NaviModelAssets.hasAsset('Vfx_NeoLaserBeam')) {
+      final part = NaviModelAssets.clonePart(
+        'Vfx_NeoLaserBeam',
+        flipZForward: false,
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_MagentaAura')) return auraMat;
+          if (matName.startsWith('Inv_MagentaGlow')) return sheathMat;
+          if (matName.startsWith('Inv_WhiteHot')) return _coreMat225;
+          return orig;
+        },
+      );
+      if (part != null) {
+        part.scale = vm.Vector3(1.45, length / 1.15, 1.45);
+        beamAxis.add(part);
+        return root;
+      }
+    }
 
     beamAxis.add(
       Node(mesh: Mesh(_unitCylinder16Geo, auraMat))
@@ -2195,6 +2429,23 @@ class BattleVfxBuilder {
   static Node buildAreaGrabSpear(Color color) {
     final root = Node(name: 'vfx_area_grab');
     final bladeMat = _cachedEmissive(color, intensity: 1.60, alpha: 0.84);
+
+    if (NaviModelAssets.hasAsset('Vfx_AreaGrabSpear')) {
+      final part = NaviModelAssets.clonePart(
+        'Vfx_AreaGrabSpear',
+        flipZForward: false,
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_CyanGlow')) return bladeMat;
+          if (matName.startsWith('Inv_WhiteHot')) return _coreMat215;
+          return orig;
+        },
+      );
+      if (part != null) {
+        part.scale = vm.Vector3.all(1.38);
+        root.add(part);
+        return root;
+      }
+    }
 
     root.add(
       Node(mesh: Mesh(_spearPrimaryBladeGeo, bladeMat))

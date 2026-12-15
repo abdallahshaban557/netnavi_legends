@@ -861,17 +861,39 @@ class NaviMeshBuilder {
       ..roughnessFactor = 0.88
       ..specular = 0.08;
 
+    final capeFabricMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(armorBaseColor)
+      ..metallicFactor = 0.02
+      ..roughnessFactor = 0.84
+      ..clearcoat = 0.0;
+
+    final wingMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.50)
+      ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.72)
+      ..alphaMode = AlphaMode.blend
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.16;
+
     PhysicallyBasedMaterial? cachedFaceMat;
     PhysicallyBasedMaterial? cachedEyeMat;
 
     Material reskin(String matName, Material original) {
-      if (matName.startsWith('PrimaryArmor')) return primaryMat;
-      if (matName.startsWith('PrimaryDeep')) return primaryDeepMat;
-      if (matName.startsWith('SecondaryTrim')) return secondaryMat;
-      if (matName.startsWith('UndersuitNavy')) return carbonUndersuitMat;
-      if (matName.startsWith('SuitStripe')) return suitStripeMat;
-      if (matName.startsWith('GlowCore')) return glowCoreMat;
-      if (matName.startsWith('BootSole')) return outsoleMat;
+      // Base character materials (aero_netnavi.glb)
+      if (matName.startsWith('PrimaryArmor') || matName.startsWith('Inv_CobaltArmor')) return primaryMat;
+      if (matName.startsWith('PrimaryDeep') || matName.startsWith('Inv_CobaltDeep')) return primaryDeepMat;
+      if (matName.startsWith('SecondaryTrim') || matName.startsWith('Inv_GoldTrim')) return secondaryMat;
+      if (matName.startsWith('UndersuitNavy') || matName.startsWith('Inv_UndersuitNavy')) return carbonUndersuitMat;
+      if (matName.startsWith('SuitStripe') || matName.startsWith('Inv_AquaTrim')) return suitStripeMat;
+      if (matName.startsWith('GlowCore') || matName.startsWith('Inv_RubyCore')) return glowCoreMat;
+      if (matName.startsWith('BootSole') || matName.startsWith('Inv_BootSole')) return outsoleMat;
+      // Accessory & weapon hardware materials (navi_accessories.glb)
+      if (matName.startsWith('Inv_Gunmetal')) return darkMachinedMat;
+      if (matName.startsWith('Inv_BrushedTitanium')) return titaniumJointMat;
+      if (matName.startsWith('Inv_PearlWhite')) return accentCeramicMat;
+      if (matName.startsWith('Inv_CyanGlow')) return glowMat;
+      if (matName.startsWith('Inv_CyanAura')) return wingMat;
+      if (matName.startsWith('Inv_WhiteHot')) return whiteCoreMat;
+      if (matName.startsWith('Inv_CapeRed')) return capeFabricMat;
       if (matName.startsWith('FaceSkin')) {
         if (cachedFaceMat != null) return cachedFaceMat!;
         final TextureSource? faceTex =
@@ -954,129 +976,143 @@ class NaviMeshBuilder {
     final helmetPart = NaviModelAssets.clonePart('Part_Helmet', reskin: reskin);
     if (helmetPart != null) headNode.add(helmetPart);
 
-    // Optional HelmetStyle crest/visor/wing/hood overlays aligned to Blender head center (local Y = +0.088)
+    // Optional HelmetStyle crest/visor/wing/hood overlays directly from Blender `navi_accessories.glb`!
     if (profile.helmet != HelmetStyle.aeroFin) {
-      final crestBatch = MeshBatcher();
-      const headCenterY = 0.088;
-      switch (profile.helmet) {
-        case HelmetStyle.aeroFin:
-          break;
-        case HelmetStyle.samuraiCrest:
-          final vFinRaw = SculptedGeometry.sweptBladeRaw(
-            length: 0.22,
-            rootChord: 0.044,
-            tipChord: 0.010,
-            thickness: 0.016,
-            sweepZ: -0.05,
-          );
-          for (final side in [-1.0, 1.0]) {
-            crestBatch.add(
-              accentCeramicMat,
-              vFinRaw,
-              position: vm.Vector3(side * 0.018, headCenterY + 0.095, 0.148),
-              rotation: vm.Quaternion.euler(side * 0.22, -0.24, -side * 0.66),
+      final accHelmetName = switch (profile.helmet) {
+        HelmetStyle.aeroFin => null,
+        HelmetStyle.samuraiCrest => 'Acc_Helmet_BladeCrest',
+        HelmetStyle.cyberVisor => 'Acc_Helmet_CyberVisor',
+        HelmetStyle.valkyrieCrown => 'Acc_Helmet_Valkyrie',
+        HelmetStyle.stealthHood => 'Acc_Helmet_StealthCowl',
+      };
+      final accNode = accHelmetName != null
+          ? NaviModelAssets.clonePart(accHelmetName, reskin: reskin)
+          : null;
+      if (accNode != null) {
+        headNode.add(accNode);
+      } else {
+        final crestBatch = MeshBatcher();
+        const headCenterY = 0.088;
+        switch (profile.helmet) {
+          case HelmetStyle.aeroFin:
+            break;
+          case HelmetStyle.samuraiCrest:
+            final vFinRaw = SculptedGeometry.sweptBladeRaw(
+              length: 0.22,
+              rootChord: 0.044,
+              tipChord: 0.010,
+              thickness: 0.016,
+              sweepZ: -0.05,
             );
-          }
-          crestBatch.add(
-            glowMat,
-            SculptedGeometry.sphereRaw(radius: 0.022, segments: 12, rings: 8),
-            position: vm.Vector3(0, headCenterY + 0.086, 0.160),
-            scale: vm.Vector3(0.85, 1.15, 0.55),
-          );
-        case HelmetStyle.cyberVisor:
-          final antRaw = SculptedGeometry.sweptBladeRaw(
-            length: 0.17,
-            rootChord: 0.048,
-            tipChord: 0.012,
-            thickness: 0.016,
-            sweepZ: -0.09,
-          );
-          for (final side in [-1.0, 1.0]) {
-            crestBatch.add(
-              secondaryMat,
-              antRaw,
-              position: vm.Vector3(side * 0.072, headCenterY + 0.172, 0.016),
-              rotation: vm.Quaternion.euler(0, -0.92, -side * 0.18),
-            );
-          }
-          crestBatch.add(
-            primaryDeepMat,
-            SculptedGeometry.curvedBandRaw(
-              radiusX: 0.124,
-              radiusZ: 0.132,
-              height: 0.044,
-              thickness: 0.012,
-              arcRadians: math.pi * 0.54,
-              topRadiusScale: 1.05,
-              segments: 16,
-            ),
-            position: vm.Vector3(0, headCenterY - 0.074, 0.012),
-          );
-        case HelmetStyle.valkyrieCrown:
-          final wingFinRaw = SculptedGeometry.sweptBladeRaw(
-            length: 0.23,
-            rootChord: 0.068,
-            tipChord: 0.014,
-            thickness: 0.016,
-            sweepZ: -0.08,
-          );
-          for (final side in [-1.0, 1.0]) {
+            for (final side in [-1.0, 1.0]) {
+              crestBatch.add(
+                accentCeramicMat,
+                vFinRaw,
+                position: vm.Vector3(side * 0.018, headCenterY + 0.095, 0.148),
+                rotation: vm.Quaternion.euler(side * 0.22, -0.24, -side * 0.66),
+              );
+            }
             crestBatch.add(
               glowMat,
-              wingFinRaw,
-              position: vm.Vector3(side * 0.174, headCenterY + 0.036, -0.008),
-              rotation: vm.Quaternion.euler(side * 0.18, -0.30, -side * 0.48),
+              SculptedGeometry.sphereRaw(radius: 0.022, segments: 12, rings: 8),
+              position: vm.Vector3(0, headCenterY + 0.086, 0.160),
+              scale: vm.Vector3(0.85, 1.15, 0.55),
             );
-          }
-          crestBatch.add(
-            accentCeramicMat,
-            SculptedGeometry.curvedBandRaw(
-              radiusX: 0.168,
-              radiusZ: 0.164,
-              height: 0.030,
-              thickness: 0.011,
-              arcRadians: math.pi * 0.54,
-              yCurveBow: 0.018,
-              segments: 16,
-            ),
-            position: vm.Vector3(0, headCenterY + 0.096, 0.002),
-          );
-        case HelmetStyle.stealthHood:
-          crestBatch.add(
-            primaryDeepMat,
-            SculptedGeometry.armorShellRaw(
-              radiusX: 0.176,
-              radiusZ: 0.176,
-              height: 0.115,
+          case HelmetStyle.cyberVisor:
+            final antRaw = SculptedGeometry.sweptBladeRaw(
+              length: 0.17,
+              rootChord: 0.048,
+              tipChord: 0.012,
               thickness: 0.016,
-              arcBottom: math.pi * 0.92,
-              arcMid: math.pi * 0.98,
-              arcTop: math.pi * 0.80,
-              bulgeMid: 0.012,
-              yBowBottom: -0.020,
-              yBowTop: 0.016,
-              centerRidge: 0.016,
-              arcSegments: 16,
-              heightSegments: 5,
-            ),
-            position: vm.Vector3(0, headCenterY + 0.125, 0.002),
-          );
-          crestBatch.add(
-            carbonUndersuitMat,
-            SculptedGeometry.curvedBandRaw(
-              radiusX: 0.126,
-              radiusZ: 0.134,
-              height: 0.062,
-              thickness: 0.012,
-              arcRadians: math.pi * 0.64,
-              topRadiusScale: 1.04,
-              yCurveBow: 0.010,
-              segments: 16,
-            ),
-            position: vm.Vector3(0, headCenterY - 0.068, 0.010),
-          );
+              sweepZ: -0.09,
+            );
+            for (final side in [-1.0, 1.0]) {
+              crestBatch.add(
+                secondaryMat,
+                antRaw,
+                position: vm.Vector3(side * 0.072, headCenterY + 0.172, 0.016),
+                rotation: vm.Quaternion.euler(0, -0.92, -side * 0.18),
+              );
+            }
+            crestBatch.add(
+              primaryDeepMat,
+              SculptedGeometry.curvedBandRaw(
+                radiusX: 0.124,
+                radiusZ: 0.132,
+                height: 0.044,
+                thickness: 0.012,
+                arcRadians: math.pi * 0.54,
+                topRadiusScale: 1.05,
+                segments: 16,
+              ),
+              position: vm.Vector3(0, headCenterY - 0.074, 0.012),
+            );
+          case HelmetStyle.valkyrieCrown:
+            final wingFinRaw = SculptedGeometry.sweptBladeRaw(
+              length: 0.23,
+              rootChord: 0.068,
+              tipChord: 0.014,
+              thickness: 0.016,
+              sweepZ: -0.08,
+            );
+            for (final side in [-1.0, 1.0]) {
+              crestBatch.add(
+                glowMat,
+                wingFinRaw,
+                position: vm.Vector3(side * 0.174, headCenterY + 0.036, -0.008),
+                rotation: vm.Quaternion.euler(side * 0.18, -0.30, -side * 0.48),
+              );
+            }
+            crestBatch.add(
+              accentCeramicMat,
+              SculptedGeometry.curvedBandRaw(
+                radiusX: 0.168,
+                radiusZ: 0.164,
+                height: 0.030,
+                thickness: 0.011,
+                arcRadians: math.pi * 0.54,
+                yCurveBow: 0.018,
+                segments: 16,
+              ),
+              position: vm.Vector3(0, headCenterY + 0.096, 0.002),
+            );
+          case HelmetStyle.stealthHood:
+            crestBatch.add(
+              primaryDeepMat,
+              SculptedGeometry.armorShellRaw(
+                radiusX: 0.176,
+                radiusZ: 0.176,
+                height: 0.115,
+                thickness: 0.016,
+                arcBottom: math.pi * 0.92,
+                arcMid: math.pi * 0.98,
+                arcTop: math.pi * 0.80,
+                bulgeMid: 0.012,
+                yBowBottom: -0.020,
+                yBowTop: 0.016,
+                centerRidge: 0.016,
+                arcSegments: 16,
+                heightSegments: 5,
+              ),
+              position: vm.Vector3(0, headCenterY + 0.125, 0.002),
+            );
+            crestBatch.add(
+              carbonUndersuitMat,
+              SculptedGeometry.curvedBandRaw(
+                radiusX: 0.126,
+                radiusZ: 0.134,
+                height: 0.062,
+                thickness: 0.012,
+                arcRadians: math.pi * 0.64,
+                topRadiusScale: 1.04,
+                yCurveBow: 0.010,
+                segments: 16,
+              ),
+              position: vm.Vector3(0, headCenterY - 0.068, 0.010),
+            );
+        }
+        crestBatch.flushInto(headNode, prefix: 'helmet_style');
       }
-      crestBatch.flushInto(headNode, prefix: 'helmet_style');
     }
 
     // 3. LEFT ARM (-X side in NaviRig -> PosX Blender limbs after 180° Y-flip!)
@@ -1116,17 +1152,24 @@ class NaviMeshBuilder {
 
     final weaponNode = Node(name: 'weapon_rig')..position = vm.Vector3(0, -0.015, 0);
     rightElbowPivot.add(weaponNode);
-    final busterMorphNode = _buildBusterMorphNode(
-      primaryMat: primaryMat,
-      secondaryMat: secondaryMat,
-      darkMachinedMat: darkMachinedMat,
-      titaniumJointMat: titaniumJointMat,
-      glowMat: glowMat,
-      whiteCoreMat: whiteCoreMat,
-    );
+    final blenderBuster = NaviModelAssets.clonePart('Acc_Weapon_MegaBuster', reskin: reskin);
+    final Node busterMorphNode;
+    if (blenderBuster != null) {
+      busterMorphNode = Node(name: 'buster_morph')..visible = false;
+      busterMorphNode.add(blenderBuster);
+    } else {
+      busterMorphNode = _buildBusterMorphNode(
+        primaryMat: primaryMat,
+        secondaryMat: secondaryMat,
+        darkMachinedMat: darkMachinedMat,
+        titaniumJointMat: titaniumJointMat,
+        glowMat: glowMat,
+        whiteCoreMat: whiteCoreMat,
+      );
+    }
     weaponNode.add(busterMorphNode);
 
-    // 5. BACK MODULE (exact Blender jetpack for Jet Thrusters, or clean swap for Wings/Halo/Cape/Streamlined!)
+    // 5. BACK MODULE (100% Blender GLB modules from `aero_netnavi.glb` + `navi_accessories.glb`!)
     final backModuleNode = Node(
       name: switch (profile.backModule) {
         BackModuleStyle.dataHalo => 'back_halo',
@@ -1139,135 +1182,142 @@ class NaviMeshBuilder {
 
     switch (profile.backModule) {
       case BackModuleStyle.none:
-        break;
+        final streamlined = NaviModelAssets.clonePart('Acc_Back_Streamlined', reskin: reskin);
+        if (streamlined != null) backModuleNode.add(streamlined);
       case BackModuleStyle.jetThrusters:
         final jetpack = NaviModelAssets.clonePart('Part_BackJetpack', reskin: reskin);
         if (jetpack != null) backModuleNode.add(jetpack);
       case BackModuleStyle.holoWings:
-        final jetpack = NaviModelAssets.clonePart('Part_BackJetpack', reskin: reskin);
-        if (jetpack != null) {
-          jetpack.scale = vm.Vector3.all(0.76);
-          backModuleNode.add(jetpack);
-        }
-        final wingBatch = MeshBatcher();
-        final wingMat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.50)
-          ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.72)
-          ..alphaMode = AlphaMode.blend
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.16;
-        glowMaterials.add(wingMat);
-        final upperWingRaw = SculptedGeometry.sweptBladeRaw(
-          length: 0.56,
-          rootChord: 0.14,
-          tipChord: 0.024,
-          thickness: 0.018,
-          sweepZ: -0.12,
-        );
-        final lowerWingRaw = SculptedGeometry.sweptBladeRaw(
-          length: 0.38,
-          rootChord: 0.10,
-          tipChord: 0.016,
-          thickness: 0.014,
-          sweepZ: -0.08,
-        );
-        for (final side in [-1.0, 1.0]) {
-          wingBatch.add(
-            wingMat,
-            upperWingRaw,
-            position: vm.Vector3(side * 0.065, 0.055, -0.04),
-            rotation: vm.Quaternion.euler(side * 0.24, -0.10, -side * 1.16),
+        final blenderWings = NaviModelAssets.clonePart('Acc_Back_HoloWings', reskin: reskin);
+        if (blenderWings != null) {
+          backModuleNode.add(blenderWings);
+        } else {
+          final jetpack = NaviModelAssets.clonePart('Part_BackJetpack', reskin: reskin);
+          if (jetpack != null) {
+            jetpack.scale = vm.Vector3.all(0.76);
+            backModuleNode.add(jetpack);
+          }
+          final wingBatch = MeshBatcher();
+          final upperWingRaw = SculptedGeometry.sweptBladeRaw(
+            length: 0.56,
+            rootChord: 0.14,
+            tipChord: 0.024,
+            thickness: 0.018,
+            sweepZ: -0.12,
           );
-          wingBatch.add(
-            wingMat,
-            lowerWingRaw,
-            position: vm.Vector3(side * 0.058, -0.032, -0.04),
-            rotation: vm.Quaternion.euler(side * 0.18, -0.08, -side * 1.46),
+          final lowerWingRaw = SculptedGeometry.sweptBladeRaw(
+            length: 0.38,
+            rootChord: 0.10,
+            tipChord: 0.016,
+            thickness: 0.014,
+            sweepZ: -0.08,
           );
+          for (final side in [-1.0, 1.0]) {
+            wingBatch.add(
+              wingMat,
+              upperWingRaw,
+              position: vm.Vector3(side * 0.065, 0.055, -0.04),
+              rotation: vm.Quaternion.euler(side * 0.24, -0.10, -side * 1.16),
+            );
+            wingBatch.add(
+              wingMat,
+              lowerWingRaw,
+              position: vm.Vector3(side * 0.058, -0.032, -0.04),
+              rotation: vm.Quaternion.euler(side * 0.18, -0.08, -side * 1.46),
+            );
+          }
+          wingBatch.flushInto(backModuleNode, prefix: 'back');
         }
-        wingBatch.flushInto(backModuleNode, prefix: 'back');
       case BackModuleStyle.dataHalo:
-        backModuleNode.position = vm.Vector3(0, 0.35, -0.18);
-        final haloBatch = MeshBatcher();
-        final haloRot = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2);
-        haloBatch.add(
-          secondaryMat,
-          SculptedGeometry.torusRaw(radius: 0.32, tubeRadius: 0.015, radialSegments: 26, tubularSegments: 10),
-          rotation: haloRot,
-        );
-        haloBatch.add(
-          glowMat,
-          SculptedGeometry.torusRaw(radius: 0.28, tubeRadius: 0.010, radialSegments: 24, tubularSegments: 8),
-          rotation: haloRot,
-        );
-        final crystalRaw = SculptedGeometry.sphereRaw(radius: 0.038, segments: 8, rings: 6);
-        for (var i = 0; i < 4; i++) {
-          final a = i * math.pi / 2;
+        backModuleNode.position = vm.Vector3(0, 0.31, -0.09 * chestDepthScale);
+        final blenderHalo = NaviModelAssets.clonePart('Acc_Back_DataHalo', reskin: reskin);
+        if (blenderHalo != null) {
+          backModuleNode.add(blenderHalo);
+        } else {
+          backModuleNode.position = vm.Vector3(0, 0.35, -0.18);
+          final haloBatch = MeshBatcher();
+          final haloRot = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2);
           haloBatch.add(
-            accentCeramicMat,
-            crystalRaw,
-            position: vm.Vector3(math.cos(a) * 0.32, math.sin(a) * 0.32, 0),
+            secondaryMat,
+            SculptedGeometry.torusRaw(radius: 0.32, tubeRadius: 0.015, radialSegments: 26, tubularSegments: 10),
+            rotation: haloRot,
           );
+          haloBatch.add(
+            glowMat,
+            SculptedGeometry.torusRaw(radius: 0.28, tubeRadius: 0.010, radialSegments: 24, tubularSegments: 8),
+            rotation: haloRot,
+          );
+          final crystalRaw = SculptedGeometry.sphereRaw(radius: 0.038, segments: 8, rings: 6);
+          for (var i = 0; i < 4; i++) {
+            final a = i * math.pi / 2;
+            haloBatch.add(
+              accentCeramicMat,
+              crystalRaw,
+              position: vm.Vector3(math.cos(a) * 0.32, math.sin(a) * 0.32, 0),
+            );
+          }
+          haloBatch.flushInto(backModuleNode, prefix: 'back');
         }
-        haloBatch.flushInto(backModuleNode, prefix: 'back');
       case BackModuleStyle.shieldCape:
-        backModuleNode.position = vm.Vector3(0, 0.39, -0.088 * chestDepthScale);
-        final capeBatch = MeshBatcher();
-        final capeFabricMat = PhysicallyBasedMaterial()
-          ..baseColorFactor = colorToLinearVec4(armorBaseColor)
-          ..metallicFactor = 0.02
-          ..roughnessFactor = 0.84
-          ..clearcoat = 0.0;
+        backModuleNode.position = vm.Vector3(0, 0.31, -0.09 * chestDepthScale);
         armorMaterials.add(capeFabricMat);
-        capeBatch.add(
-          capeFabricMat,
-          SculptedGeometry.drapedCapeRaw(
-            length: 0.84,
-            topRadiusX: 0.148 * torsoScaleX,
-            bottomRadiusX: 0.35,
-            topArc: math.pi * 0.86,
-            bottomArc: math.pi * 0.64,
-            topWrapDepth: 0.096,
-            bottomWrapDepth: 0.105,
-            backFlare: 0.22,
-            foldDepth: 0.064,
-            thickness: 0.007,
-            widthSegments: 24,
-            heightSegments: 12,
-          ),
-        );
-        capeBatch.add(
-          secondaryMat,
-          SculptedGeometry.drapedCapeHemTrimRaw(
-            length: 0.84,
-            bandHeight: 0.028,
-            topRadiusX: 0.148 * torsoScaleX,
-            bottomRadiusX: 0.35,
-            topArc: math.pi * 0.86,
-            bottomArc: math.pi * 0.64,
-            topWrapDepth: 0.096,
-            bottomWrapDepth: 0.105,
-            backFlare: 0.22,
-            foldDepth: 0.064,
-            thickness: 0.011,
-            widthSegments: 24,
-          ),
-        );
-        capeBatch.add(
-          secondaryMat,
-          SculptedGeometry.curvedBandRaw(
-            radiusX: 0.120 * torsoScaleX,
-            radiusZ: 0.094 * chestDepthScale,
-            height: 0.028,
-            thickness: 0.009,
-            arcRadians: math.pi * 1.18,
-            yCurveBow: -0.008,
-            segments: 18,
-          ),
-          position: vm.Vector3(0, 0.012, 0.082 * chestDepthScale),
-          rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi),
-        );
-        capeBatch.flushInto(backModuleNode, prefix: 'back');
+        final blenderCape = NaviModelAssets.clonePart('Acc_Back_AegisMantle', reskin: reskin);
+        if (blenderCape != null) {
+          blenderCape.scale = vm.Vector3(torsoScaleX, 1.0, chestDepthScale);
+          backModuleNode.add(blenderCape);
+        } else {
+          backModuleNode.position = vm.Vector3(0, 0.39, -0.088 * chestDepthScale);
+          final capeBatch = MeshBatcher();
+          capeBatch.add(
+            capeFabricMat,
+            SculptedGeometry.drapedCapeRaw(
+              length: 0.84,
+              topRadiusX: 0.148 * torsoScaleX,
+              bottomRadiusX: 0.35,
+              topArc: math.pi * 0.86,
+              bottomArc: math.pi * 0.64,
+              topWrapDepth: 0.096,
+              bottomWrapDepth: 0.105,
+              backFlare: 0.22,
+              foldDepth: 0.064,
+              thickness: 0.007,
+              widthSegments: 24,
+              heightSegments: 12,
+            ),
+          );
+          capeBatch.add(
+            secondaryMat,
+            SculptedGeometry.drapedCapeHemTrimRaw(
+              length: 0.84,
+              bandHeight: 0.028,
+              topRadiusX: 0.148 * torsoScaleX,
+              bottomRadiusX: 0.35,
+              topArc: math.pi * 0.86,
+              bottomArc: math.pi * 0.64,
+              topWrapDepth: 0.096,
+              bottomWrapDepth: 0.105,
+              backFlare: 0.22,
+              foldDepth: 0.064,
+              thickness: 0.011,
+              widthSegments: 24,
+            ),
+          );
+          capeBatch.add(
+            secondaryMat,
+            SculptedGeometry.curvedBandRaw(
+              radiusX: 0.120 * torsoScaleX,
+              radiusZ: 0.094 * chestDepthScale,
+              height: 0.028,
+              thickness: 0.009,
+              arcRadians: math.pi * 1.18,
+              yCurveBow: -0.008,
+              segments: 18,
+            ),
+            position: vm.Vector3(0, 0.012, 0.082 * chestDepthScale),
+            rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi),
+          );
+          capeBatch.flushInto(backModuleNode, prefix: 'back');
+        }
     }
 
     // 6. ARTICULATED LEGS & HARD-SURFACE BOOTS (PosX/NegX swapped after 180° Y-flip!)
@@ -1521,12 +1571,30 @@ class NaviMeshBuilder {
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.12;
 
-    final barrierNode = Node(
-      name: 'barrier_dome',
-      mesh: Mesh(_sharedBarrierGeo, barrierMat),
-    )
-      ..position = vm.Vector3(0, 0.90, 0)
-      ..visible = false;
+    final blenderBarrier = NaviModelAssets.clonePart(
+      'Vfx_BarrierDome',
+      flipZForward: false,
+      reskin: (matName, orig) {
+        if (matName.startsWith('Inv_CyanAura')) return barrierMat;
+        if (matName.startsWith('Inv_CyanGlow')) return glowMat;
+        return orig;
+      },
+    );
+    final Node barrierNode;
+    if (blenderBarrier != null) {
+      barrierNode = Node(name: 'barrier_dome')
+        ..position = vm.Vector3(0, 0.0, 0)
+        ..scale = vm.Vector3.all(1.80)
+        ..visible = false;
+      barrierNode.add(blenderBarrier);
+    } else {
+      barrierNode = Node(
+        name: 'barrier_dome',
+        mesh: Mesh(_sharedBarrierGeo, barrierMat),
+      )
+        ..position = vm.Vector3(0, 0.90, 0)
+        ..visible = false;
+    }
     root.add(barrierNode);
 
     final chargeRingMat = PhysicallyBasedMaterial()
@@ -3536,12 +3604,30 @@ class NaviMeshBuilder {
       ..metallicFactor = 0.0
       ..roughnessFactor = 0.12;
 
-    final barrierNode = Node(
-      name: 'barrier_dome',
-      mesh: Mesh(_sharedBarrierGeo, barrierMat),
-    )
-      ..position = vm.Vector3(0, 0.90, 0)
-      ..visible = false;
+    final blenderBarrier = NaviModelAssets.clonePart(
+      'Vfx_BarrierDome',
+      flipZForward: false,
+      reskin: (matName, orig) {
+        if (matName.startsWith('Inv_CyanAura')) return barrierMat;
+        if (matName.startsWith('Inv_CyanGlow')) return glowMat;
+        return orig;
+      },
+    );
+    final Node barrierNode;
+    if (blenderBarrier != null) {
+      barrierNode = Node(name: 'barrier_dome')
+        ..position = vm.Vector3(0, 0.0, 0)
+        ..scale = vm.Vector3.all(1.80)
+        ..visible = false;
+      barrierNode.add(blenderBarrier);
+    } else {
+      barrierNode = Node(
+        name: 'barrier_dome',
+        mesh: Mesh(_sharedBarrierGeo, barrierMat),
+      )
+        ..position = vm.Vector3(0, 0.90, 0)
+        ..visible = false;
+    }
     root.add(barrierNode);
 
     final chargeRingMat = PhysicallyBasedMaterial()
