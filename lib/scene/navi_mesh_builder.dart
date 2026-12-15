@@ -879,9 +879,23 @@ class NaviMeshBuilder {
 
     Material reskin(String matName, Material original) {
       // Base character materials (aero_netnavi.glb)
-      if (matName.startsWith('PrimaryArmor') || matName.startsWith('Inv_CobaltArmor')) return primaryMat;
-      if (matName.startsWith('PrimaryDeep') || matName.startsWith('Inv_CobaltDeep')) return primaryDeepMat;
-      if (matName.startsWith('SecondaryTrim') || matName.startsWith('Inv_GoldTrim')) return secondaryMat;
+      if (matName.startsWith('PrimaryArmor') ||
+          matName.startsWith('Inv_CobaltArmor') ||
+          matName.startsWith('Inv_CrimsonArmor') ||
+          matName.startsWith('Inv_VioletArmor')) {
+        return primaryMat;
+      }
+      if (matName.startsWith('PrimaryDeep') ||
+          matName.startsWith('Inv_CobaltDeep') ||
+          matName.startsWith('Inv_CrimsonDeep') ||
+          matName.startsWith('Inv_VioletDeep')) {
+        return primaryDeepMat;
+      }
+      if (matName.startsWith('SecondaryTrim') ||
+          matName.startsWith('Inv_GoldTrim') ||
+          matName.startsWith('Inv_ChromeSilver')) {
+        return secondaryMat;
+      }
       if (matName.startsWith('UndersuitNavy') || matName.startsWith('Inv_UndersuitNavy')) return carbonUndersuitMat;
       if (matName.startsWith('SuitStripe') || matName.startsWith('Inv_AquaTrim')) return suitStripeMat;
       if (matName.startsWith('GlowCore') || matName.startsWith('Inv_RubyCore')) return glowCoreMat;
@@ -890,8 +904,12 @@ class NaviMeshBuilder {
       if (matName.startsWith('Inv_Gunmetal')) return darkMachinedMat;
       if (matName.startsWith('Inv_BrushedTitanium')) return titaniumJointMat;
       if (matName.startsWith('Inv_PearlWhite')) return accentCeramicMat;
-      if (matName.startsWith('Inv_CyanGlow')) return glowMat;
-      if (matName.startsWith('Inv_CyanAura')) return wingMat;
+      if (matName.startsWith('Inv_CyanGlow') ||
+          matName.startsWith('Inv_GoldGlow') ||
+          matName.startsWith('Inv_MintGlow')) {
+        return glowMat;
+      }
+      if (matName.startsWith('Inv_CyanAura') || matName.startsWith('Inv_MintAura')) return wingMat;
       if (matName.startsWith('Inv_WhiteHot')) return whiteCoreMat;
       if (matName.startsWith('Inv_CapeRed')) return capeFabricMat;
       if (matName.startsWith('FaceSkin')) {
