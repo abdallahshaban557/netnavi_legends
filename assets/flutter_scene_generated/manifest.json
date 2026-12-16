@@ -6,21 +6,21 @@
       "family": "scene",
       "id": "assets/models/aero_netnavi",
       "file": "scene.aero_netnavi.8fb8ae89.fsceneb",
-      "stamp": "bfbce5ab764ca9f6",
+      "stamp": "c8261d526c9fd0e3",
       "source": "assets/models/aero_netnavi.glb"
     },
     {
       "family": "scene",
       "id": "assets/models/battle_assets",
       "file": "scene.battle_assets.29e40080.fsceneb",
-      "stamp": "4769c9e59004d6cc",
+      "stamp": "59c25b5d627032d3",
       "source": "assets/models/battle_assets.glb"
     },
     {
       "family": "scene",
       "id": "assets/models/navi_accessories",
       "file": "scene.navi_accessories.fd193606.fsceneb",
-      "stamp": "88573ab995376dc0",
+      "stamp": "71b823dde9dba9f3",
       "source": "assets/models/navi_accessories.glb"
     },
     {
@@ -29,6 +29,27 @@
       "file": "scene.stage_assets.1759e7a7.fsceneb",
       "stamp": "8d712df053f3c02f",
       "source": "assets/models/stage_assets.glb"
+    },
+    {
+      "family": "scene",
+      "id": "assets/scenes/imported/aero_netnavi",
+      "file": "scene.aero_netnavi.0291f7c2.fsceneb",
+      "stamp": "6d6ad2cf2de67b37",
+      "source": "assets/scenes/imported/aero_netnavi.fsceneb"
+    },
+    {
+      "family": "scene",
+      "id": "assets/scenes/imported/stage_assets",
+      "file": "scene.stage_assets.563b8647.fsceneb",
+      "stamp": "de4110e1f7fe90af",
+      "source": "assets/scenes/imported/stage_assets.fsceneb"
+    },
+    {
+      "family": "scene",
+      "id": "assets/scenes/netnavi_stage_preview",
+      "file": "scene.netnavi_stage_preview.86075807.fsceneb",
+      "stamp": "32bed4322681bc8c",
+      "source": "assets/scenes/netnavi_stage_preview.fscene"
     }
   ]
 }
