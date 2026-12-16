@@ -404,55 +404,62 @@ def build_starter_actions(arm_obj):
     _author_action(arm_obj, "MoveDash", 18, {1: dash_a, 10: dash_b, 18: dash_a}, loop_cyclic=True)
 
     # -------------------------------------------------------------------------
-    # 4. BUSTER AIM (24 frames = 0.8s loop) — Iconic straight-arm Mega Buster aim!
+    # 4. BUSTER AIM (24 frames = 0.8s loop) — Iconic dead-straight horizontal Mega Buster aim!
     # -------------------------------------------------------------------------
     aim_a = {
-        "Pelvis": {"loc": (0.0, -0.035, 0.0), "rot": _deg(3, 14, 0)},
-        "Spine": {"rot": _deg(5, 8, 0)},
-        "Chest": {"rot": _deg(2, 6, 0)},
-        "Head": {"rot": _deg(-6, -24, 0)},
-        # Straight forward aim down the lane (rot_z counter-rotates torso yaw so arm aims dead straight!)
-        "UpperArm.R": {"rot": _deg(-88, 0, -28)},
-        "Forearm.R": {"rot": _deg(-2, 0, 0)},
-        "UpperArm.L": {"rot": _deg(18, 10, -24)},
+        "Pelvis": {"loc": (0.0, -0.018, 0.0), "rot": _deg(0, 12, 0)},
+        "Spine": {"rot": _deg(2, 8, 0)},
+        "Chest": {"rot": _deg(0, 6, 0)},
+        "Head": {"rot": _deg(-2, -26, 0)},
+        # Solved exact (+1.000, 0.000, 0.000) dead-straight horizontal aim down the lane!
+        "UpperArm.R": {"rot": _deg(-95.4, 37.5, -14.3)},
+        "Forearm.R": {"rot": _deg(0.5, -8.5, 8.3)},
+        "Hand.R": {"rot": _deg(0.0, -3.4, 3.4)},
+        "UpperArm.L": {"rot": _deg(16, 10, -24)},
         "Forearm.L": {"rot": _deg(-56, 8, 12)},
-        "Thigh.R": {"rot": _deg(-16, -6, 6)},
-        "Shin.R": {"rot": _deg(22, 0, 0)},
-        "Thigh.L": {"rot": _deg(10, 8, -7)},
-        "Shin.L": {"rot": _deg(16, 0, 0)},
+        # Athletic planted stance: both boots flat & grounded on the battle tile!
+        "Thigh.R": {"rot": _deg(-14, -6, 6)},
+        "Shin.R": {"rot": _deg(16, 0, 0)},
+        "Thigh.L": {"rot": _deg(1, 6, -6)},
+        "Shin.L": {"rot": _deg(4, 0, 0)},
     }
     aim_b = {
-        "Pelvis": {"loc": (0.0, -0.022, 0.0), "rot": _deg(2, 14, 0)},
-        "Spine": {"rot": _deg(4, 8, 0)},
-        "Chest": {"rot": _deg(1, 6, 0)},
-        "Head": {"rot": _deg(-5, -24, 0)},
-        "UpperArm.R": {"rot": _deg(-90, 0, -28)},
-        "Forearm.R": {"rot": _deg(-2, 0, 0)},
-        "UpperArm.L": {"rot": _deg(16, 10, -26)},
+        "Pelvis": {"loc": (0.0, -0.010, 0.0), "rot": _deg(0, 12, 0)},
+        "Spine": {"rot": _deg(1, 8, 0)},
+        "Chest": {"rot": _deg(0, 6, 0)},
+        "Head": {"rot": _deg(-1, -26, 0)},
+        "UpperArm.R": {"rot": _deg(-90, 0, -26)},
+        "Forearm.R": {"rot": _deg(0, 0, 0)},
+        "Hand.R": {"rot": _deg(0, 0, 0)},
+        "UpperArm.L": {"rot": _deg(14, 10, -26)},
         "Forearm.L": {"rot": _deg(-60, 8, 12)},
-        "Thigh.R": {"rot": _deg(-14, -6, 6)},
-        "Shin.R": {"rot": _deg(18, 0, 0)},
-        "Thigh.L": {"rot": _deg(8, 8, -7)},
-        "Shin.L": {"rot": _deg(13, 0, 0)},
+        "Thigh.R": {"rot": _deg(-12, -6, 6)},
+        "Shin.R": {"rot": _deg(14, 0, 0)},
+        "Thigh.L": {"rot": _deg(1, 6, -6)},
+        "Shin.L": {"rot": _deg(3, 0, 0)},
     }
     _author_action(arm_obj, "BusterAim", 24, {1: aim_a, 13: aim_b, 24: aim_a}, loop_cyclic=True)
 
     # -------------------------------------------------------------------------
-    # 5. BUSTER RECOIL (11 frames = 0.36s one-shot) — Punchy cannon kickback
+    # 5. BUSTER RECOIL (11 frames = 0.36s one-shot) — Straight horizontal kickback, feet planted!
     # -------------------------------------------------------------------------
     recoil_kick = {
-        "Pelvis": {"loc": (0.0, -0.042, -0.050), "rot": _deg(-3, 18, 0)},
-        "Spine": {"rot": _deg(-4, 10, 0)},
-        "Chest": {"rot": _deg(-3, 6, 0)},
-        "Head": {"rot": _deg(2, -26, 0)},
-        "UpperArm.R": {"rot": _deg(-96, 0, -30)},
-        "Forearm.R": {"rot": _deg(-6, 0, 0)},
+        "Pelvis": {"loc": (0.0, -0.022, 0.0), "rot": _deg(0, 15, 0)},
+        "Spine": {"rot": _deg(-2, 11, 0)},
+        "Chest": {"rot": _deg(-2, 8, 0)},
+        "Head": {"rot": _deg(4, -32, 0)},
+        # Solved exact (+0.998, 0.000, +0.070) crisp straight horizontal recoil snap!
+        "Shoulder.R": {"rot": _deg(0, -10, 0)},
+        "UpperArm.R": {"rot": _deg(-106.0, 45.9, -19.3)},
+        "Forearm.R": {"rot": _deg(0.5, -8.5, 8.3)},
+        "Hand.R": {"rot": _deg(0.0, -3.4, 3.4)},
         "UpperArm.L": {"rot": _deg(24, 12, -28)},
         "Forearm.L": {"rot": _deg(-64, 10, 14)},
-        "Thigh.R": {"rot": _deg(-12, -6, 6)},
-        "Shin.R": {"rot": _deg(24, 0, 0)},
-        "Thigh.L": {"rot": _deg(16, 8, -7)},
-        "Shin.L": {"rot": _deg(22, 0, 0)},
+        # Both legs stay rock-solid & flat on the tile (zero back-leg kick!)
+        "Thigh.R": {"rot": _deg(-14, -6, 6)},
+        "Shin.R": {"rot": _deg(16, 0, 0)},
+        "Thigh.L": {"rot": _deg(1, 6, -6)},
+        "Shin.L": {"rot": _deg(4, 0, 0)},
     }
     _author_action(arm_obj, "BusterRecoil", 11, {1: aim_a, 3: recoil_kick, 11: aim_a}, loop_cyclic=False)
 
