@@ -6,28 +6,28 @@
       "family": "scene",
       "id": "assets/models/aero_netnavi",
       "file": "scene.aero_netnavi.8fb8ae89.fsceneb",
-      "stamp": "3fab30d8226e538f",
+      "stamp": "e0ed9ea9db0d9a25",
       "source": "assets/models/aero_netnavi.glb"
     },
     {
       "family": "scene",
       "id": "assets/models/battle_assets",
       "file": "scene.battle_assets.29e40080.fsceneb",
-      "stamp": "038f5d9ce1671892",
+      "stamp": "5a9833329c114b37",
       "source": "assets/models/battle_assets.glb"
     },
     {
       "family": "scene",
       "id": "assets/models/navi_accessories",
       "file": "scene.navi_accessories.fd193606.fsceneb",
-      "stamp": "7262a7eaf24e0976",
+      "stamp": "88573ab995376dc0",
       "source": "assets/models/navi_accessories.glb"
     },
     {
       "family": "scene",
       "id": "assets/models/stage_assets",
       "file": "scene.stage_assets.1759e7a7.fsceneb",
-      "stamp": "f8fed07b5cd12661",
+      "stamp": "8d712df053f3c02f",
       "source": "assets/models/stage_assets.glb"
     }
   ]
