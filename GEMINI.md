@@ -14,10 +14,12 @@
 - Review the printed `NETNAVI PERFORMANCE SCORECARD` after changes and call out any noticeable jump in draw calls or frame times.
 
 ## Blender 3D Asset Inventory Workflow
-- Whenever adding or modifying any 3D character, helmet style, back module, arm weapon, projectile, elemental/combat VFX, or stage/arena asset, always ensure it is present in the categorized Blender inventory showroom (`blender/netnavi_asset_inventory.blend`, organized under collections `01_Characters` through `07_Arena_and_Stages`) and exported to `assets/models/*.glb`.
-- **Never overwrite manual Blender edits:** When the user edits or adds models directly inside `blender/netnavi_asset_inventory.blend`, sync those changes to the game using the non-destructive exporter instead of re-running `build_asset_inventory.py`:
-  ```bash
-  python3 tools/blender_bridge/blender_ctl.py exec-file tools/blender_bridge/export_inventory_to_game.py
-  ```
-  (or headlessly via `/Applications/Blender.app/Contents/MacOS/Blender --background blender/netnavi_asset_inventory.blend --python tools/blender_bridge/export_inventory_to_game.py`).
+- **Single Unified Master File:** `blender/netnavi_asset_inventory.blend` holds BOTH the entire categorized 3D asset inventory (`01_Characters` through `07_Arena_and_Stages`) AND the live rigged & animated `Aero_Armature` with all named NLA Actions (`Idle`, `CombatStance`, `MoveDash`, `BusterAim`, `BusterRecoil`, `SwordSlash`, `HitRecoil`, `Victory`, `Defeat`).
+- Whenever adding or modifying any 3D character, animation, helmet style, back module, arm weapon, projectile, elemental/combat VFX, or stage/arena asset, always ensure it is present in `blender/netnavi_asset_inventory.blend` and exported to `assets/models/*.glb`.
+- **Never overwrite manual Blender edits:**
+  - Whenever the user edits models OR animations inside `blender/netnavi_asset_inventory.blend`, sync ALL FOUR game GLB packs (`aero_netnavi.glb`, `navi_accessories.glb`, `battle_assets.glb`, `stage_assets.glb`) using the single non-destructive exporter instead of re-running `build_asset_inventory.py`:
+    ```bash
+    python3 tools/blender_bridge/blender_ctl.py exec-file tools/blender_bridge/export_inventory_to_game.py
+    ```
+    (or headlessly via `/Applications/Blender.app/Contents/MacOS/Blender --background blender/netnavi_asset_inventory.blend --python tools/blender_bridge/export_inventory_to_game.py`).
 - Only run `tools/blender_bridge/build_asset_inventory.py` when intentionally rebuilding the generated showroom from Python (and keep `build_asset_inventory.py` updated whenever new scripted assets are added).

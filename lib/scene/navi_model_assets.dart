@@ -6,7 +6,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 /// Preloads and caches all modular Blender 3D asset packs compiled by
 /// `flutter_scene`'s build hook (`hook/build.dart`):
 ///
-/// - `assets/models/aero_netnavi.glb`      — 14 articulated NetNavi base limbs (`Part_*`)
+/// - `assets/models/aero_netnavi.glb`      — Rigged 14-limb NetNavi base + Blender NLA Actions (`Idle`, `CombatStance`, `BusterAim`, `SwordSlash`, etc.)
 /// - `assets/models/navi_accessories.glb`  — Helmet crests, Back modules, Mega Buster morph (`Acc_*`)
 /// - `assets/models/battle_assets.glb`     — Arm weapons, Projectiles, Elemental & Combat VFX (`Vfx_*`)
 /// - `assets/models/stage_assets.glb`      — Studio Pedestal, Cyber Arena Deck & Beveled Panel (`Stage_*`)
@@ -24,10 +24,22 @@ class NaviModelAssets {
 
   static Future<void>? _loadFuture;
   static bool _baseLoaded = false;
+  static Node? _baseSceneRoot;
   static final Map<String, Node> _assets = {};
 
   /// Whether the 14-limb Blender master character base is loaded & ready.
   static bool get isLoaded => _baseLoaded && _assets.containsKey('Part_Torso');
+
+  /// Whether the loaded Blender character base also includes authored NLA
+  /// animations (`Idle`, `CombatStance`, `BusterAim`, `SwordSlash`, etc.).
+  static bool get hasAnimatedBase =>
+      isLoaded &&
+      _baseSceneRoot != null &&
+      _baseSceneRoot!.parsedAnimations.isNotEmpty;
+
+  /// Names of all Blender NLA animations bundled in `aero_netnavi.glb`.
+  static List<String> get baseAnimationNames =>
+      _baseSceneRoot?.parsedAnimations.map((a) => a.name).toList() ?? const [];
 
   /// Returns whether a named Blender asset (`Part_*`, `Acc_*`, `Vfx_*`, `Stage_*`)
   /// is preloaded and ready for synchronous cloning.
@@ -75,11 +87,43 @@ class NaviModelAssets {
 
       walk(root);
       if (markBase && count >= 14) {
+        _baseSceneRoot = root;
         _baseLoaded = true;
       }
     } catch (e) {
       debugPrint('NaviModelAssets: could not load $assetPath ($e); using procedural fallback.');
     }
+  }
+
+  /// Clones the full rigged & animated Blender base character tree from
+  /// `assets/models/aero_netnavi.glb` (including its `Aero_Armature` bone
+  /// hierarchy, 14 `Part_*` meshes, 4 `Socket_*` attachment points, and all
+  /// parsed Blender NLA `Animation`s), reskinning every mesh material via
+  /// [reskin] while sharing underlying GPU geometry & texture buffers.
+  static Node? cloneAnimatedBase({
+    Material Function(String materialName, Material original)? reskin,
+  }) {
+    final template = _baseSceneRoot;
+    if (template == null) return null;
+
+    final cloned = template.clone(recursive: true);
+    if (reskin != null) {
+      void walk(Node n) {
+        final mesh = n.mesh;
+        if (mesh != null) {
+          for (final prim in mesh.primitives) {
+            final orig = prim.material;
+            prim.material = reskin(orig.name, orig);
+          }
+        }
+        for (final child in n.children) {
+          walk(child);
+        }
+      }
+
+      walk(cloned);
+    }
+    return cloned;
   }
 
   /// Clones a single named Blender asset (`Part_*`, `Acc_*`, `Vfx_*`, `Stage_*`)

@@ -47,6 +47,8 @@ class NaviRig {
     required this.armorMaterials,
     required this.glowMaterials,
     required this.baseGlowColor,
+    this.blenderClips,
+    this.extraRightHandNodes = const [],
   });
 
   final Node root;
@@ -82,6 +84,132 @@ class NaviRig {
   final List<PhysicallyBasedMaterial> armorMaterials;
   final List<PhysicallyBasedMaterial> glowMaterials;
   final Color baseGlowColor;
+  final Map<String, AnimationClip>? blenderClips;
+  final List<Node> extraRightHandNodes;
+
+  bool get usesBlenderAnimations => blenderClips != null && blenderClips!.isNotEmpty;
+
+  // Blender NLA clip trigger tracking so one-shots replay cleanly on each action
+  bool _wasDefeated = false;
+  bool _wasSwordSwing = false;
+  bool _wasBusterRecoil = false;
+  bool _wasHitFlash = false;
+  String? _activeBlenderClip;
+
+  /// Smoothly crossfades between the Blender NLA Actions bundled in
+  /// `assets/models/aero_netnavi.glb` (`Idle`, `CombatStance`, `MoveDash`,
+  /// `BusterAim`, `BusterRecoil`, `SwordSlash`, `HitRecoil`, `Victory`, `Defeat`).
+  void _updateBlenderClips({
+    required double safeDt,
+    required bool inCombat,
+    required bool defeated,
+    required double busterRecoil,
+    required double swordSwing,
+    required double hitFlash,
+    required double chargeRatio,
+    required bool hasChipOverlay,
+    required double moveIntensity,
+    required NaviEmote emote,
+    required double emoteTimer,
+  }) {
+    final clips = blenderClips;
+    if (clips == null || clips.isEmpty) return;
+
+    final isSword = swordSwing > 0.04;
+    final isRecoil = busterRecoil > 0.14;
+    final isHit = hitFlash > 0.22;
+
+    String desired;
+    double blendSpeed = 10.0;
+    if (defeated) {
+      desired = 'Defeat';
+      blendSpeed = 14.0;
+      if (!_wasDefeated) {
+        clips['Defeat']?.replay();
+      }
+    } else if (emote == NaviEmote.celebrate && emoteTimer > 0) {
+      desired = 'Victory';
+      blendSpeed = 9.0;
+    } else if (isSword && clips.containsKey('SwordSlash')) {
+      desired = 'SwordSlash';
+      blendSpeed = 24.0;
+      if (!_wasSwordSwing) {
+        clips['SwordSlash']?.replay();
+      }
+    } else if (isHit && clips.containsKey('HitRecoil')) {
+      desired = 'HitRecoil';
+      blendSpeed = 22.0;
+      if (!_wasHitFlash) {
+        clips['HitRecoil']?.replay();
+      }
+    } else if (isRecoil && clips.containsKey('BusterRecoil')) {
+      desired = 'BusterRecoil';
+      blendSpeed = 24.0;
+      if (!_wasBusterRecoil) {
+        clips['BusterRecoil']?.replay();
+      }
+    } else if (inCombat &&
+        (chargeRatio > 0.03 || hasChipOverlay || busterRecoil > 0.01) &&
+        clips.containsKey('BusterAim')) {
+      desired = 'BusterAim';
+      blendSpeed = 18.0;
+    } else if (!inCombat &&
+        emote == NaviEmote.charge &&
+        emoteTimer > 0 &&
+        clips.containsKey('BusterAim')) {
+      desired = 'BusterAim';
+      blendSpeed = 14.0;
+    } else if (inCombat && moveIntensity > 0.24 && clips.containsKey('MoveDash')) {
+      desired = 'MoveDash';
+      blendSpeed = 15.0;
+    } else if (inCombat && clips.containsKey('CombatStance')) {
+      desired = 'CombatStance';
+      blendSpeed = 11.0;
+    } else {
+      desired = clips.containsKey('Idle') ? 'Idle' : clips.keys.first;
+      blendSpeed = 9.0;
+    }
+
+    _wasDefeated = defeated;
+    _wasSwordSwing = isSword;
+    _wasBusterRecoil = isRecoil;
+    _wasHitFlash = isHit;
+
+    // Ensure desired clip is playing when switched into
+    final targetClip = clips[desired];
+    if (targetClip != null && _activeBlenderClip != desired) {
+      if (targetClip.loop) {
+        targetClip.play();
+      } else if (!targetClip.playing) {
+        targetClip.replay();
+      }
+      _activeBlenderClip = desired;
+    }
+
+    // Smooth exponential weight crossfade across all Blender NLA clips
+    final alpha = 1.0 - math.exp(-blendSpeed * safeDt);
+    for (final entry in clips.entries) {
+      final clip = entry.value;
+      final goal = entry.key == desired ? 1.0 : 0.0;
+      final next = clip.weight + (goal - clip.weight) * alpha;
+      if (goal == 0.0 && next < 0.006) {
+        clip.weight = 0.0;
+        if (clip.playing) clip.pause();
+      } else {
+        clip.weight = next.clamp(0.0, 1.0);
+        if (goal > 0.0 && clip.loop && !clip.playing) {
+          clip.play();
+        }
+      }
+    }
+  }
+
+  void _setRightHandVisible(bool visible) {
+    rightHandNode.visible = visible;
+    for (final extra in extraRightHandNodes) {
+      extra.visible = visible;
+    }
+  }
 
   // Smoothed joint state for silky, organic frame-to-frame motion
   bool _poseInit = false;
@@ -154,11 +282,27 @@ class NaviRig {
       chargeAuraNode.visible = false;
       chargeFullShellNode.visible = false;
       muzzleChargeNode.visible = false;
-      rightHandNode.visible = true;
+      _setRightHandVisible(true);
       busterMorphNode.visible = false;
       focusRingA.visible = false;
       focusRingB.visible = false;
       baseRingNode.rotation = vm.Quaternion.identity();
+
+      if (usesBlenderAnimations) {
+        _updateBlenderClips(
+          safeDt: safeDt,
+          inCombat: inCombat,
+          defeated: true,
+          busterRecoil: 0.0,
+          swordSwing: 0.0,
+          hitFlash: 0.0,
+          chargeRatio: 0.0,
+          hasChipOverlay: false,
+          moveIntensity: 0.0,
+          emote: emote,
+          emoteTimer: emoteTimer,
+        );
+      }
 
       if (deletionProgress > 0.0) {
         final dp = deletionProgress.clamp(0.0, 1.0);
@@ -193,25 +337,27 @@ class NaviRig {
         bodyPivot.rotation = vm.Quaternion.euler(0.0, -0.05 * recoilEase, 0.0);
         bodyPivot.scale = vm.Vector3(xzScale, yScale, xzScale);
 
-        // Restrained, calm recoil & subtle droop (arms relaxed, gentle head dip)
-        torsoPivot.rotation = vm.Quaternion.euler(0.0, 0.12 * recoilEase, 0.0);
-        headNode.rotation = vm.Quaternion.euler(0.0, 0.18 * recoilEase, 0.04 * recoilEase);
-        leftArmPivot.rotation = vm.Quaternion.euler(
-          0.06 * recoilEase,
-          0.12 * recoilEase,
-          -0.24 * recoilEase,
-        );
-        leftElbowPivot.rotation = vm.Quaternion.euler(0.0, -0.34, 0.0);
-        rightArmPivot.rotation = vm.Quaternion.euler(
-          -0.06 * recoilEase,
-          0.12 * recoilEase,
-          0.24 * recoilEase,
-        );
-        rightElbowPivot.rotation = vm.Quaternion.euler(0.0, -0.34, 0.0);
-        leftLegPivot.rotation = vm.Quaternion.euler(0.05, -0.08 * recoilEase, -0.09);
-        leftKneePivot.rotation = vm.Quaternion.euler(0.0, 0.18 * recoilEase, 0.0);
-        rightLegPivot.rotation = vm.Quaternion.euler(-0.05, 0.06 * recoilEase, 0.09);
-        rightKneePivot.rotation = vm.Quaternion.euler(0.0, 0.16 * recoilEase, 0.0);
+        if (!usesBlenderAnimations) {
+          // Restrained, calm recoil & subtle droop (arms relaxed, gentle head dip)
+          torsoPivot.rotation = vm.Quaternion.euler(0.0, 0.12 * recoilEase, 0.0);
+          headNode.rotation = vm.Quaternion.euler(0.0, 0.18 * recoilEase, 0.04 * recoilEase);
+          leftArmPivot.rotation = vm.Quaternion.euler(
+            0.06 * recoilEase,
+            0.12 * recoilEase,
+            -0.24 * recoilEase,
+          );
+          leftElbowPivot.rotation = vm.Quaternion.euler(0.0, -0.34, 0.0);
+          rightArmPivot.rotation = vm.Quaternion.euler(
+            -0.06 * recoilEase,
+            0.12 * recoilEase,
+            0.24 * recoilEase,
+          );
+          rightElbowPivot.rotation = vm.Quaternion.euler(0.0, -0.34, 0.0);
+          leftLegPivot.rotation = vm.Quaternion.euler(0.05, -0.08 * recoilEase, -0.09);
+          leftKneePivot.rotation = vm.Quaternion.euler(0.0, 0.18 * recoilEase, 0.0);
+          rightLegPivot.rotation = vm.Quaternion.euler(-0.05, 0.06 * recoilEase, 0.09);
+          rightKneePivot.rotation = vm.Quaternion.euler(0.0, 0.16 * recoilEase, 0.0);
+        }
 
         // Smooth, gentle rising pale-white/accent luminous fade (0.55..1.25, no harsh strobe)
         final fadeRamp = (dp / 0.80).clamp(0.0, 1.0);
@@ -238,16 +384,18 @@ class NaviRig {
       bodyPivot.position = vm.Vector3(0, -0.34 * ease, -0.14 * ease);
       bodyPivot.rotation = vm.Quaternion.euler(0.15 * ease, 0.42 * ease, 0.12 * ease);
       bodyPivot.scale = vm.Vector3.all(1.0);
-      torsoPivot.rotation = vm.Quaternion.euler(0, 0.58 * ease, 0);
-      headNode.rotation = vm.Quaternion.euler(0, 0.45 * ease, 0.15 * ease);
-      leftLegPivot.rotation = vm.Quaternion.euler(0, -1.15 * ease, -0.12);
-      leftKneePivot.rotation = vm.Quaternion.euler(0, 1.85 * ease, 0);
-      rightLegPivot.rotation = vm.Quaternion.euler(0, -0.85 * ease, 0.15);
-      rightKneePivot.rotation = vm.Quaternion.euler(0, 1.65 * ease, 0);
-      leftArmPivot.rotation = vm.Quaternion.euler(0, 0.25 * ease, -0.35 * ease);
-      leftElbowPivot.rotation = vm.Quaternion.euler(0, -0.45 * ease, 0);
-      rightArmPivot.rotation = vm.Quaternion.euler(0, 0.35 * ease, 0.40 * ease);
-      rightElbowPivot.rotation = vm.Quaternion.euler(0, -0.35 * ease, 0);
+      if (!usesBlenderAnimations) {
+        torsoPivot.rotation = vm.Quaternion.euler(0, 0.58 * ease, 0);
+        headNode.rotation = vm.Quaternion.euler(0, 0.45 * ease, 0.15 * ease);
+        leftLegPivot.rotation = vm.Quaternion.euler(0, -1.15 * ease, -0.12);
+        leftKneePivot.rotation = vm.Quaternion.euler(0, 1.85 * ease, 0);
+        rightLegPivot.rotation = vm.Quaternion.euler(0, -0.85 * ease, 0.15);
+        rightKneePivot.rotation = vm.Quaternion.euler(0, 1.65 * ease, 0);
+        leftArmPivot.rotation = vm.Quaternion.euler(0, 0.25 * ease, -0.35 * ease);
+        leftElbowPivot.rotation = vm.Quaternion.euler(0, -0.45 * ease, 0);
+        rightArmPivot.rotation = vm.Quaternion.euler(0, 0.35 * ease, 0.40 * ease);
+        rightElbowPivot.rotation = vm.Quaternion.euler(0, -0.35 * ease, 0);
+      }
       return;
     }
     _defeatProgress = 0.0;
@@ -522,23 +670,51 @@ class NaviRig {
     _rKnee = _damp(_rKnee, targetRKnee, bodySpeed, safeDt);
     _poseInit = true;
 
-    bodyPivot.position = vm.Vector3(_bodyX, _bodyY, _bodyZ);
-    bodyPivot.scale = vm.Vector3.all(1.0);
-    bodyPivot.rotation = vm.Quaternion.euler(_bodyYaw, _bodyPitch, _bodyRoll);
-    torsoPivot.rotation = vm.Quaternion.euler(_torsoYaw, _torsoPitch, _torsoRoll);
-    headNode.rotation = vm.Quaternion.euler(_headYaw, _headPitch, 0);
+    final hasChipOverlay = weaponNode.children.length > 2;
+    if (usesBlenderAnimations) {
+      final speedMag = math.sqrt(
+        localVelForward * localVelForward + localVelLateral * localVelLateral,
+      );
+      final moveIntensity = math.max(moveDash.clamp(0.0, 1.0), (speedMag / 5.0).clamp(0.0, 1.0));
+      _updateBlenderClips(
+        safeDt: safeDt,
+        inCombat: inCombat,
+        defeated: false,
+        busterRecoil: busterRecoil,
+        swordSwing: swordSwing,
+        hitFlash: hitFlash,
+        chargeRatio: chargeRatio,
+        hasChipOverlay: hasChipOverlay,
+        moveIntensity: moveIntensity,
+        emote: emote,
+        emoteTimer: emoteTimer,
+      );
+      // Subtle root squash/hop & dash tilt on bodyPivot while Blender bones drive all joints!
+      final squashY = 1.0 - landSquash.clamp(0.0, 1.0) * 0.10;
+      final squashXZ = 1.0 + landSquash.clamp(0.0, 1.0) * 0.05;
+      bodyPivot.position = vm.Vector3(0.0, celebrateHop, 0.0);
+      bodyPivot.scale = vm.Vector3(squashXZ, squashY, squashXZ);
+      final dashRoll = inCombat ? (-dashLateral.clamp(-1.0, 1.0) * 0.10) : 0.0;
+      bodyPivot.rotation = vm.Quaternion.euler(0.0, 0.0, dashRoll);
+    } else {
+      bodyPivot.position = vm.Vector3(_bodyX, _bodyY, _bodyZ);
+      bodyPivot.scale = vm.Vector3.all(1.0);
+      bodyPivot.rotation = vm.Quaternion.euler(_bodyYaw, _bodyPitch, _bodyRoll);
+      torsoPivot.rotation = vm.Quaternion.euler(_torsoYaw, _torsoPitch, _torsoRoll);
+      headNode.rotation = vm.Quaternion.euler(_headYaw, _headPitch, 0);
 
-    rightArmPivot.rotation = vm.Quaternion.euler(_rArmYaw, _rArmPitch, _rArmRoll);
-    rightElbowPivot.rotation = vm.Quaternion.euler(0, -_rElbow, 0);
+      rightArmPivot.rotation = vm.Quaternion.euler(_rArmYaw, _rArmPitch, _rArmRoll);
+      rightElbowPivot.rotation = vm.Quaternion.euler(0, -_rElbow, 0);
 
-    leftArmPivot.rotation = vm.Quaternion.euler(_lArmYaw, _lArmPitch, _lArmRoll);
-    leftElbowPivot.rotation = vm.Quaternion.euler(0, -_lElbow, 0);
+      leftArmPivot.rotation = vm.Quaternion.euler(_lArmYaw, _lArmPitch, _lArmRoll);
+      leftElbowPivot.rotation = vm.Quaternion.euler(0, -_lElbow, 0);
 
-    leftLegPivot.rotation = vm.Quaternion.euler(0.05, _lHipPitch, _lHipRoll);
-    leftKneePivot.rotation = vm.Quaternion.euler(0, _lKnee, 0);
+      leftLegPivot.rotation = vm.Quaternion.euler(0.05, _lHipPitch, _lHipRoll);
+      leftKneePivot.rotation = vm.Quaternion.euler(0, _lKnee, 0);
 
-    rightLegPivot.rotation = vm.Quaternion.euler(-0.05, _rHipPitch, _rHipRoll);
-    rightKneePivot.rotation = vm.Quaternion.euler(0, _rKnee, 0);
+      rightLegPivot.rotation = vm.Quaternion.euler(-0.05, _rHipPitch, _rHipRoll);
+      rightKneePivot.rotation = vm.Quaternion.euler(0, _rKnee, 0);
+    }
 
     // Back module gentle animation
     if (backModuleNode.name == 'back_halo') {
@@ -568,11 +744,10 @@ class NaviRig {
     // Dynamic Mega Buster morph: symmetrical gloved hands at rest; morphs into the
     // Mega Buster only while firing or charging the Buster (and not overridden by a
     // Battle Chip weapon overlay attached to weaponNode).
-    final hasChipOverlay = weaponNode.children.length > 2;
     final showBuster = !hasChipOverlay &&
         ((inCombat && (busterRecoil > 0.01 || chargeRatio > 0.04)) ||
             (!inCombat && emote == NaviEmote.charge && emoteTimer > 0));
-    rightHandNode.visible = !showBuster;
+    _setRightHandVisible(!showBuster && !hasChipOverlay);
     busterMorphNode.visible = showBuster;
 
     // 2-Stage Buster Charge VFX:
@@ -975,7 +1150,176 @@ class NaviMeshBuilder {
     )..position = vm.Vector3(0, 0.016, 0);
     root.add(baseRingNode);
 
-    // 1. TORSO & PELVIS (exact Blender pivot: Y = 0.84)
+    // -------------------------------------------------------------------------
+    // FULL RIGGED & ANIMATED BLENDER NLA PATH (`assets/models/aero_netnavi.glb`)
+    // -------------------------------------------------------------------------
+    if (NaviModelAssets.hasAnimatedBase) {
+      final animatedRoot = NaviModelAssets.cloneAnimatedBase(reskin: reskin);
+      if (animatedRoot != null) {
+        final flipY180 = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi);
+        final flipRoot = Node(name: 'blender_rig_flip')..rotation = flipY180;
+        flipRoot.add(animatedRoot);
+        bodyPivot.add(flipRoot);
+
+        final partTorso = animatedRoot.getChildByName('Part_Torso');
+        if (partTorso != null) {
+          partTorso.scale = vm.Vector3(torsoScaleX, 1.0, chestDepthScale);
+        }
+
+        // Socket_Helmet -> helmet crest/visor overlays from `navi_accessories.glb`
+        final socketHelmet =
+            animatedRoot.getChildByName('Socket_Helmet') ??
+            animatedRoot.getChildByName('Head') ??
+            animatedRoot;
+        final helmetSocketFlip = Node(name: 'helmet_socket_flip')..rotation = flipY180;
+        socketHelmet.add(helmetSocketFlip);
+        final headNode = Node(name: 'head');
+        helmetSocketFlip.add(headNode);
+        if (profile.helmet != HelmetStyle.aeroFin) {
+          final accHelmetName = switch (profile.helmet) {
+            HelmetStyle.aeroFin => null,
+            HelmetStyle.samuraiCrest => 'Acc_Helmet_BladeCrest',
+            HelmetStyle.cyberVisor => 'Acc_Helmet_CyberVisor',
+            HelmetStyle.valkyrieCrown => 'Acc_Helmet_Valkyrie',
+            HelmetStyle.stealthHood => 'Acc_Helmet_StealthCowl',
+          };
+          final accNode = accHelmetName != null
+              ? NaviModelAssets.clonePart(accHelmetName, reskin: reskin)
+              : null;
+          if (accNode != null) {
+            headNode.add(accNode);
+          }
+        }
+
+        // Socket_Back -> swap built-in jetpack for selected BackModuleStyle
+        final partBackJetpack = animatedRoot.getChildByName('Part_BackJetpack');
+        if (partBackJetpack != null) {
+          partBackJetpack.visible = profile.backModule == BackModuleStyle.jetThrusters;
+        }
+        final socketBack =
+            animatedRoot.getChildByName('Socket_Back') ??
+            animatedRoot.getChildByName('Chest') ??
+            animatedRoot;
+        final backSocketFlip = Node(name: 'back_socket_flip')..rotation = flipY180;
+        socketBack.add(backSocketFlip);
+        final backModuleNode = Node(
+          name: switch (profile.backModule) {
+            BackModuleStyle.dataHalo => 'back_halo',
+            BackModuleStyle.holoWings => 'back_wings',
+            BackModuleStyle.shieldCape => 'back_cape',
+            _ => 'back_module',
+          },
+        );
+        backSocketFlip.add(backModuleNode);
+        switch (profile.backModule) {
+          case BackModuleStyle.none:
+            final streamlined = NaviModelAssets.clonePart('Acc_Back_Streamlined', reskin: reskin);
+            if (streamlined != null) backModuleNode.add(streamlined);
+          case BackModuleStyle.jetThrusters:
+            break; // Uses `Part_BackJetpack` already rigged directly on `Chest`!
+          case BackModuleStyle.holoWings:
+            final wings = NaviModelAssets.clonePart('Acc_Back_HoloWings', reskin: reskin);
+            if (wings != null) backModuleNode.add(wings);
+          case BackModuleStyle.dataHalo:
+            final halo = NaviModelAssets.clonePart('Acc_Back_DataHalo', reskin: reskin);
+            if (halo != null) backModuleNode.add(halo);
+          case BackModuleStyle.shieldCape:
+            armorMaterials.add(capeFabricMat);
+            final cape = NaviModelAssets.clonePart('Acc_Back_AegisMantle', reskin: reskin);
+            if (cape != null) {
+              cape.scale = vm.Vector3(torsoScaleX, 1.0, chestDepthScale);
+              backModuleNode.add(cape);
+            }
+        }
+
+        // Socket_WeaponR -> Mega Buster morph, BattleChip arm weapons & Muzzle Charge VFX!
+        final socketWeaponR =
+            animatedRoot.getChildByName('Socket_WeaponR') ??
+            animatedRoot.getChildByName('Forearm.R') ??
+            animatedRoot;
+        final weaponSocketFlip = Node(name: 'weapon_socket_flip')..rotation = flipY180;
+        socketWeaponR.add(weaponSocketFlip);
+        final weaponNode = Node(name: 'weapon_rig')..position = vm.Vector3(0, -0.015, 0);
+        weaponSocketFlip.add(weaponNode);
+
+        final blenderBuster = NaviModelAssets.clonePart('Acc_Weapon_MegaBuster', reskin: reskin);
+        final Node busterMorphNode;
+        if (blenderBuster != null) {
+          busterMorphNode = Node(name: 'buster_morph')..visible = false;
+          busterMorphNode.add(blenderBuster);
+        } else {
+          busterMorphNode = _buildBusterMorphNode(
+            primaryMat: primaryMat,
+            secondaryMat: secondaryMat,
+            darkMachinedMat: darkMachinedMat,
+            titaniumJointMat: titaniumJointMat,
+            glowMat: glowMat,
+            whiteCoreMat: whiteCoreMat,
+          );
+        }
+        weaponNode.add(busterMorphNode);
+
+        // Bind all Blender NLA Actions into AnimationClips for smooth runtime crossfading!
+        const loopingActions = {'Idle', 'CombatStance', 'MoveDash', 'BusterAim', 'Victory'};
+        final clips = <String, AnimationClip>{};
+        for (final anim in animatedRoot.parsedAnimations) {
+          final clip = animatedRoot.createAnimationClip(anim);
+          clip.loop = loopingActions.contains(anim.name);
+          if (anim.name == 'Idle') {
+            clip.weight = 1.0;
+            clip.play();
+          } else {
+            clip.weight = 0.0;
+            clip.pause();
+          }
+          clips[anim.name] = clip;
+        }
+
+        final partForearmR = animatedRoot.getChildByName('Part_Forearm_NegX') ?? Node(name: 'right_hand');
+        final partHandR = animatedRoot.getChildByName('Part_Hand_NegX');
+        final vfx = _attachSharedVfxNodes(root, weaponNode, glowMat);
+
+        return NaviRig(
+          root: root,
+          bodyPivot: bodyPivot,
+          torsoPivot: animatedRoot.getChildByName('Spine') ?? Node(name: 'torso_pivot'),
+          headNode: headNode,
+          leftArmPivot: animatedRoot.getChildByName('UpperArm.L') ?? Node(name: 'left_arm'),
+          leftElbowPivot: animatedRoot.getChildByName('Forearm.L') ?? Node(name: 'left_elbow'),
+          rightArmPivot: animatedRoot.getChildByName('UpperArm.R') ?? Node(name: 'right_arm'),
+          rightElbowPivot: animatedRoot.getChildByName('Forearm.R') ?? Node(name: 'right_elbow'),
+          leftLegPivot: animatedRoot.getChildByName('Thigh.L') ?? Node(name: 'left_leg'),
+          leftKneePivot: animatedRoot.getChildByName('Shin.L') ?? Node(name: 'left_leg_knee'),
+          rightLegPivot: animatedRoot.getChildByName('Thigh.R') ?? Node(name: 'right_leg'),
+          rightKneePivot: animatedRoot.getChildByName('Shin.R') ?? Node(name: 'right_leg_knee'),
+          rightHandNode: partForearmR,
+          extraRightHandNodes: partHandR != null ? [partHandR] : const [],
+          busterMorphNode: busterMorphNode,
+          weaponNode: weaponNode,
+          backModuleNode: backModuleNode,
+          barrierNode: vfx.barrierNode,
+          chargeAuraNode: vfx.chargeAuraNode,
+          chargeGatherMotes: vfx.chargeGatherMotes,
+          chargeFullShellNode: vfx.chargeFullShellNode,
+          muzzleChargeNode: vfx.muzzleChargeNode,
+          muzzleOrbNode: vfx.muzzleOrbNode,
+          muzzleRingNode: vfx.muzzleRingNode,
+          chargeRingMat: vfx.chargeRingMat,
+          chargeGatherMat: vfx.chargeGatherMat,
+          muzzleCoreMat: vfx.muzzleCoreMat,
+          chargeFullShellMat: vfx.chargeFullShellMat,
+          focusRingA: vfx.focusRingA,
+          focusRingB: vfx.focusRingB,
+          baseRingNode: baseRingNode,
+          armorMaterials: armorMaterials,
+          glowMaterials: glowMaterials,
+          baseGlowColor: profile.glowColor,
+          blenderClips: clips,
+        );
+      }
+    }
+
+    // 1. TORSO & PELVIS (exact Blender pivot: Y = 0.84) — non-animated GLB fallback
     final torsoPivot = Node(name: 'torso_pivot')..position = vm.Vector3(0, 0.84, 0);
     bodyPivot.add(torsoPivot);
 

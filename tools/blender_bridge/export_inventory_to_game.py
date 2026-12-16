@@ -1,13 +1,15 @@
-"""NetNavi Legends 3D — Non-Destructive Blender Inventory -> Game GLB Exporter.
+"""NetNavi Legends 3D — Unified Non-Destructive Blender Inventory -> Game GLB Exporter.
 
-Reads whatever is currently in `blender/netnavi_asset_inventory.blend` (including
-any manual edits or brand-new models you sculpted/added in Blender!) and exports
-pivot-aligned, multi-material-merged GLB packs straight into `assets/models/`:
+Reads whatever is currently in your single master `blender/netnavi_asset_inventory.blend`
+(including ANY manual model edits, brand-new assets, or custom Pose Mode / NLA
+animations on `Aero_Armature`!) and exports ALL FOUR game GLB packs straight into
+`assets/models/`:
 
-  - assets/models/navi_accessories.glb  (02_Helmets_and_Crests, 03_Back_Modules, Mega Buster)
-  - assets/models/battle_assets.glb     (04_Arm_Weapons, 05_Projectiles_and_Ammo, 06_Elemental_and_VFX)
-  - assets/models/stage_assets.glb      (07_Arena_and_Stages)
-  - assets/models/<custom_char>.glb     (Any NEW custom `Char_*` added to 01_Characters)
+  1. assets/models/aero_netnavi.glb      (Rigged Aero_Armature + 14 Part_* limbs + 4 Socket_* + ALL NLA Actions)
+  2. assets/models/navi_accessories.glb  (02_Helmets_and_Crests, 03_Back_Modules, Mega Buster)
+  3. assets/models/battle_assets.glb     (04_Arm_Weapons, 05_Projectiles_and_Ammo, 06_Elemental_and_VFX)
+  4. assets/models/stage_assets.glb      (07_Arena_and_Stages)
+  +  assets/models/<custom_char>.glb     (Any NEW custom `Char_*` added to 01_Characters)
 
 NEVER overwrites or rebuilds `blender/netnavi_asset_inventory.blend`.
 
@@ -34,6 +36,50 @@ MODELS_DIR = os.path.join(PROJECT_ROOT, "assets", "models")
 _IGNORE_SUFFIXES = ("_Plinth", "_Ring", "_Post")
 _IGNORE_PREFIXES = ("Stand_", "BackStand_", "Label_", "Showroom_", "Floor_")
 
+# Master character rig limb definitions (exact bone -> Part_* & armature-local pivot)
+_AERO_PART_DEFS = [
+    ("Part_Torso", "Spine", (0.0, 0.0, 0.84)),
+    ("Part_HeadFace", "Head", (0.0, 0.0, 1.32)),
+    ("Part_Helmet", "Head", (0.0, 0.0, 1.32)),
+    ("Part_UpperArm_PosX", "UpperArm.L", (0.160, 0.0, 1.20)),
+    ("Part_UpperArm_NegX", "UpperArm.R", (-0.160, 0.0, 1.20)),
+    ("Part_Forearm_PosX", "Forearm.L", (0.204, 0.0, 0.99)),
+    ("Part_Forearm_NegX", "Forearm.R", (-0.204, 0.0, 0.99)),
+    ("Part_Hand_PosX", "Hand.L", (0.216, 0.0, 0.788)),
+    ("Part_Hand_NegX", "Hand.R", (-0.216, 0.0, 0.788)),
+    ("Part_Thigh_PosX", "Thigh.L", (0.082, 0.0, 0.82)),
+    ("Part_Thigh_NegX", "Thigh.R", (-0.082, 0.0, 0.82)),
+    ("Part_ShinBoot_PosX", "Shin.L", (0.128, 0.0, 0.47)),
+    ("Part_ShinBoot_NegX", "Shin.R", (-0.128, 0.0, 0.47)),
+    ("Part_BackJetpack", "Chest", (0.0, 0.09, 1.15)),
+]
+
+_AERO_BONE_DEFAULT_PART = {
+    "Spine": "Part_Torso",
+    "Pelvis": "Part_Torso",
+    "Chest": "Part_BackJetpack",
+    "Head": "Part_Helmet",
+    "UpperArm.L": "Part_UpperArm_PosX",
+    "UpperArm.R": "Part_UpperArm_NegX",
+    "Forearm.L": "Part_Forearm_PosX",
+    "Forearm.R": "Part_Forearm_NegX",
+    "Hand.L": "Part_Hand_PosX",
+    "Hand.R": "Part_Hand_NegX",
+    "Thigh.L": "Part_Thigh_PosX",
+    "Thigh.R": "Part_Thigh_NegX",
+    "Shin.L": "Part_ShinBoot_PosX",
+    "Shin.R": "Part_ShinBoot_NegX",
+    "Foot.L": "Part_ShinBoot_PosX",
+    "Foot.R": "Part_ShinBoot_NegX",
+}
+
+_AERO_SOCKET_DEFS = [
+    ("Socket_Helmet", "Head", (0.0, 0.0, 1.32)),
+    ("Socket_Back", "Chest", (0.0, 0.09, 1.15)),
+    ("Socket_WeaponR", "Forearm.R", (-0.204, 0.0, 0.99)),
+    ("Socket_HandR", "Hand.R", (-0.216, 0.0, 0.788)),
+]
+
 
 def _clean_identifier(name: str) -> str:
     """Strips Blender numeric copy suffixes (.001) and normalizes to Pascal/underscore."""
@@ -44,7 +90,7 @@ def _clean_identifier(name: str) -> str:
 
 def _is_showroom_helper(obj) -> bool:
     name = obj.name.split(".")[0]
-    if obj.type not in ("EMPTY", "MESH"):
+    if obj.type not in ("EMPTY", "MESH", "ARMATURE"):
         return True
     if name.endswith(_IGNORE_SUFFIXES) or name.startswith(_IGNORE_PREFIXES):
         return True
@@ -65,6 +111,203 @@ def _top_level_objects_in_collection(col_name: str):
     return sorted(roots, key=lambda o: o.name)
 
 
+def _parent_to_bone_keep_world(obj, arm_obj, bone_name: str, world_matrix: mathutils.Matrix):
+    bone = arm_obj.data.bones[bone_name]
+    bone_tail_mat = (
+        arm_obj.matrix_world
+        @ mathutils.Matrix.Translation(bone.tail_local)
+        @ bone.matrix_local.to_3x3().to_4x4()
+    )
+    obj.parent = arm_obj
+    obj.parent_type = "BONE"
+    obj.parent_bone = bone_name
+    obj.matrix_parent_inverse = bone_tail_mat.inverted()
+    obj.matrix_world = world_matrix
+
+
+def _export_rigged_aero_from_scene(arm_obj, tmp_col):
+    """Exports `Aero_Armature` + its bone-parented 14 `Part_*` meshes + 4 `Socket_*`
+    empties + ALL NLA Actions (plus any unsaved active Action!) to
+    `assets/models/aero_netnavi.glb`, centered cleanly at world (0,0,0), then
+    restores `Aero_Armature`'s showroom position, active Action, and NLA mutes."""
+    prev_loc = arm_obj.location.copy()
+    prev_rot = arm_obj.rotation_euler.copy()
+    prev_scale = arm_obj.scale.copy()
+    prev_pose_pos = arm_obj.data.pose_position
+    prev_hidden = arm_obj.hide_get()
+    prev_hide_vp = arm_obj.hide_viewport
+    prev_action = arm_obj.animation_data.action if arm_obj.animation_data else None
+
+    nla_prev_mute = []
+    temp_nla_tracks = []
+    if arm_obj.animation_data:
+        for tr in arm_obj.animation_data.nla_tracks:
+            nla_prev_mute.append((tr, tr.mute))
+
+    created = []
+    deps = bpy.context.evaluated_depsgraph_get()
+
+    try:
+        # Move temporarily to world origin in REST pose so all 14 limb pivots bake at exact coords
+        arm_obj.data.pose_position = "REST"
+        arm_obj.location = (0.0, 0.0, 0.0)
+        arm_obj.rotation_euler = (0.0, 0.0, 0.0)
+        arm_obj.scale = (1.0, 1.0, 1.0)
+        arm_obj.hide_viewport = False
+        arm_obj.hide_set(False)
+        bpy.context.view_layer.update()
+
+        # Gather meshes directly parented to Aero_Armature
+        grouped = {part_name: [] for part_name, _, _ in _AERO_PART_DEFS}
+        for obj in bpy.data.objects:
+            if obj.type != "MESH" or obj.parent != arm_obj:
+                continue
+            if obj.name.startswith("_exp_"):
+                continue
+            part_name = obj.get("netnavi_part")
+            if part_name not in grouped and obj.parent_type == "BONE":
+                part_name = _AERO_BONE_DEFAULT_PART.get(obj.parent_bone)
+            if part_name in grouped:
+                grouped[part_name].append(obj)
+
+        for part_name, bone_name, pivot_bl in _AERO_PART_DEFS:
+            srcs = grouped.get(part_name, [])
+            if not srcs:
+                print(f"[WARN] Aero_Armature missing source meshes for {part_name}")
+                continue
+            clones = []
+            for src in srcs:
+                ev = src.evaluated_get(deps)
+                me = bpy.data.meshes.new_from_object(ev)
+                dup = bpy.data.objects.new(f"_exp_{src.name}", me)
+                dup.matrix_world = src.matrix_world.copy()
+                tmp_col.objects.link(dup)
+                clones.append(dup)
+
+            bpy.ops.object.select_all(action="DESELECT")
+            for c in clones:
+                c.select_set(True)
+            bpy.context.view_layer.objects.active = clones[0]
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+            if len(clones) > 1:
+                bpy.ops.object.join()
+
+            merged = bpy.context.active_object
+            merged.name = part_name
+            merged["_export_name"] = part_name
+            merged.data.name = f"{part_name}_Mesh"
+
+            px, py, pz = pivot_bl
+            merged.data.transform(mathutils.Matrix.Translation((-px, -py, -pz)))
+            _parent_to_bone_keep_world(merged, arm_obj, bone_name, mathutils.Matrix.Translation((px, py, pz)))
+            created.append(merged)
+
+        # Create 4 world-aligned attachment sockets parented to animated bones
+        for sock_name, bone_name, pivot_bl in _AERO_SOCKET_DEFS:
+            sock = bpy.data.objects.new(sock_name, None)
+            sock["_export_name"] = sock_name
+            sock.empty_display_type = "PLAIN_AXES"
+            sock.empty_display_size = 0.05
+            tmp_col.objects.link(sock)
+            _parent_to_bone_keep_world(sock, arm_obj, bone_name, mathutils.Matrix.Translation(pivot_bl))
+            created.append(sock)
+
+        # Ensure EVERY NLA track (plus any newly-created un-pushed active action!) exports cleanly
+        arm_obj.data.pose_position = "POSE"
+        if arm_obj.animation_data:
+            existing_track_actions = {
+                strip.action for tr in arm_obj.animation_data.nla_tracks for strip in tr.strips if strip.action
+            }
+            if prev_action is not None and prev_action not in existing_track_actions:
+                tr_tmp = arm_obj.animation_data.nla_tracks.new()
+                tr_tmp.name = prev_action.name
+                f_start, f_end = prev_action.frame_range
+                st = tr_tmp.strips.new(name=prev_action.name, start=int(f_start), action=prev_action)
+                st.action_frame_start = float(f_start)
+                st.action_frame_end = max(float(f_end), float(f_start) + 1.0)
+                st.frame_end = st.action_frame_end
+                temp_nla_tracks.append(tr_tmp)
+            # Clear active action temporarily so NLA_TRACKS exports every track independently
+            arm_obj.animation_data.action = None
+            for tr in arm_obj.animation_data.nla_tracks:
+                tr.mute = False
+        bpy.context.view_layer.update()
+
+        # Avoid `.001` collision suffixes on Part_* / Socket_* node names during GLB write
+        temporarily_renamed = []
+        try:
+            for o in created:
+                desired = o.get("_export_name", o.name)
+                if o.name != desired:
+                    existing = bpy.data.objects.get(desired)
+                    if existing is not None and existing is not o:
+                        existing.name = f"__tmp_orig_{desired}"
+                        temporarily_renamed.append((existing, desired))
+                    o.name = desired
+
+            bpy.ops.object.select_all(action="DESELECT")
+            arm_obj.select_set(True)
+            for o in created:
+                o.select_set(True)
+            bpy.context.view_layer.objects.active = arm_obj
+
+            out_glb = os.path.join(MODELS_DIR, "aero_netnavi.glb")
+            os.makedirs(os.path.dirname(out_glb), exist_ok=True)
+            bpy.ops.export_scene.gltf(
+                filepath=out_glb,
+                export_format="GLB",
+                use_selection=True,
+                export_yup=True,
+                export_apply=False,
+                export_materials="EXPORT",
+                export_texcoords=True,
+                export_normals=True,
+                export_animations=True,
+                export_animation_mode="NLA_TRACKS",
+                export_nla_strips=True,
+                export_nla_strips_merged_animation_name="Animation",
+                export_optimize_animation_size=True,
+                export_force_sampling=True,
+                export_frame_step=1,
+                export_rest_position_armature=True,
+            )
+            size_kb = os.path.getsize(out_glb) / 1024.0
+            track_names = [tr.name for tr in arm_obj.animation_data.nla_tracks] if arm_obj.animation_data else []
+            print(
+                f"[EXPORTED] aero_netnavi.glb ({size_kb:.1f} KB, "
+                f"{len(created)} rigged nodes, {len(track_names)} animations: {', '.join(track_names)})"
+            )
+        finally:
+            for o in created:
+                o.name = f"__exp_done_{o.name}"
+            for existing, orig_name in temporarily_renamed:
+                existing.name = orig_name
+    finally:
+        # Remove temporary NLA tracks, restore active action, mute states, and showroom transform!
+        if arm_obj.animation_data:
+            for tr_tmp in temp_nla_tracks:
+                if tr_tmp in list(arm_obj.animation_data.nla_tracks):
+                    arm_obj.animation_data.nla_tracks.remove(tr_tmp)
+            for tr, was_muted in nla_prev_mute:
+                tr.mute = was_muted
+            arm_obj.animation_data.action = prev_action
+
+        arm_obj.location = prev_loc
+        arm_obj.rotation_euler = prev_rot
+        arm_obj.scale = prev_scale
+        arm_obj.data.pose_position = prev_pose_pos
+        arm_obj.hide_viewport = prev_hide_vp
+        arm_obj.hide_set(prev_hidden)
+
+        for o in created:
+            me = o.data if o and o.type == "MESH" else None
+            if o and o.name in bpy.data.objects:
+                bpy.data.objects.remove(o, do_unlink=True)
+            if me and me.users == 0:
+                bpy.data.meshes.remove(me)
+        bpy.context.view_layer.update()
+
+
 def _join_object_to_origin_mesh(
     root_obj,
     out_name: str,
@@ -78,7 +321,13 @@ def _join_object_to_origin_mesh(
     bakes them into `root_obj`'s local origin frame, merges into ONE multi-material
     mesh named `out_name`, and leaves the original showroom objects untouched."""
     deps = bpy.context.evaluated_depsgraph_get()
-    inv_root = root_obj.matrix_world.inverted()
+    # When `root_obj` is a MESH (e.g. Panel_0_0_Blue or a user-sculpted standalone
+    # mesh), preserve its own object scale by inverting only translation & rotation!
+    if root_obj.type == "MESH":
+        loc, rot, _ = root_obj.matrix_world.decompose()
+        inv_root = (mathutils.Matrix.Translation(loc) @ rot.to_matrix().to_4x4()).inverted()
+    else:
+        inv_root = root_obj.matrix_world.inverted()
 
     rot_m = (
         mathutils.Euler(extra_rot_euler, "XYZ").to_matrix().to_4x4()
@@ -215,6 +464,7 @@ def export_inventory_to_game():
     # Ensure Object Mode without disturbing user scene permanently
     prev_active = bpy.context.view_layer.objects.active
     prev_selected = list(bpy.context.selected_objects)
+    prev_mode = prev_active.mode if prev_active else "OBJECT"
     if prev_active and prev_active.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
 
@@ -228,6 +478,13 @@ def export_inventory_to_game():
         return obj
 
     try:
+        # =====================================================================
+        # PACK 0: assets/models/aero_netnavi.glb (Live Rigged Character + NLA!)
+        # =====================================================================
+        aero_arm = bpy.data.objects.get("Aero_Armature")
+        if aero_arm is not None and aero_arm.type == "ARMATURE":
+            _export_rigged_aero_from_scene(aero_arm, tmp_col)
+
         # =====================================================================
         # PACK 1: assets/models/navi_accessories.glb
         # =====================================================================
@@ -436,7 +693,13 @@ def export_inventory_to_game():
         # =====================================================================
         # BONUS: Custom New Characters added to 01_Characters
         # =====================================================================
-        builtin_chars = {"Char_Aero_EXE", "Char_Crimson_EXE", "Char_Phantom_EXE", "Exploded_14_Limb_Rig"}
+        builtin_chars = {
+            "Aero_Armature",
+            "Char_Aero_EXE",
+            "Char_Crimson_EXE",
+            "Char_Phantom_EXE",
+            "Exploded_14_Limb_Rig",
+        }
         for obj in _top_level_objects_in_collection("01_Characters"):
             base = obj.name.split(".")[0]
             if base in builtin_chars:
@@ -449,7 +712,6 @@ def export_inventory_to_game():
                 char_parts = []
                 for ch in part_children:
                     part_name = ch.name.split(".")[0]
-                    # Preserve limb's local offset relative to character root
                     m = track(_join_object_to_origin_mesh(ch, part_name, tmp_col))
                     if m:
                         m.location = obj.matrix_world.inverted() @ ch.matrix_world.translation
@@ -477,8 +739,13 @@ def export_inventory_to_game():
                 o.select_set(True)
         if prev_active and prev_active.name in bpy.data.objects:
             bpy.context.view_layer.objects.active = prev_active
+            if prev_mode != "OBJECT":
+                try:
+                    bpy.ops.object.mode_set(mode=prev_mode)
+                except Exception:
+                    pass
 
-    print("Sync complete! Run/hot-restart Flutter to load the updated Blender models.")
+    print("Sync complete! All 4 Blender GLB packs updated from netnavi_asset_inventory.blend.")
 
 
 export_inventory_to_game()
