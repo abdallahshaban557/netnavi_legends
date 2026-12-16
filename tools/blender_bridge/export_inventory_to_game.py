@@ -34,7 +34,7 @@ MODELS_DIR = os.path.join(PROJECT_ROOT, "assets", "models")
 
 # Showroom display helpers that should never be exported as game assets
 _IGNORE_SUFFIXES = ("_Plinth", "_Ring", "_Post")
-_IGNORE_PREFIXES = ("Stand_", "BackStand_", "Label_", "Showroom_", "Floor_")
+_IGNORE_PREFIXES = ("Stand_", "BackStand_", "Label_", "Showroom_", "Floor_", "Stage_Opponent")
 
 # Master character rig limb definitions (exact bone -> Part_* & armature-local pivot)
 _AERO_PART_DEFS = [
@@ -179,6 +179,10 @@ def _export_rigged_aero_from_scene(arm_obj, tmp_col):
             for src in srcs:
                 ev = src.evaluated_get(deps)
                 me = bpy.data.meshes.new_from_object(ev)
+                # Preserve Object-linked material overrides (`slot.link == 'OBJECT'`)
+                for i, slot in enumerate(src.material_slots):
+                    if i < len(me.materials) and slot.material is not None:
+                        me.materials[i] = slot.material
                 dup = bpy.data.objects.new(f"_exp_{src.name}", me)
                 dup.matrix_world = src.matrix_world.copy()
                 tmp_col.objects.link(dup)
@@ -355,6 +359,10 @@ def _join_object_to_origin_mesh(
     for src in meshes:
         ev = src.evaluated_get(deps)
         me = bpy.data.meshes.new_from_object(ev)
+        # Preserve Object-linked material overrides (`slot.link == 'OBJECT'`)
+        for i, slot in enumerate(src.material_slots):
+            if i < len(me.materials) and slot.material is not None:
+                me.materials[i] = slot.material
         dup = bpy.data.objects.new(f"_exp_{src.name}", me)
         dup.matrix_world = xf_post @ inv_root @ src.matrix_world
         tmp_col.objects.link(dup)
@@ -641,11 +649,21 @@ def export_inventory_to_game():
         stage_objs = []
         exported_stage_names = set()
 
+        # 1. Raw master panel component (`Component_ArenaPanel`, exact 1:1 game scale)
+        comp_panel = bpy.data.objects.get("Component_ArenaPanel")
+        if comp_panel is not None:
+            m = track(_join_object_to_origin_mesh(comp_panel, "Stage_ArenaPanel", tmp_col))
+            if m:
+                stage_objs.append(m)
+                exported_stage_names.add("Stage_ArenaPanel")
+
         for obj in _top_level_objects_in_collection("07_Arena_and_Stages"):
             base = obj.name.split(".")[0]
-            if base == "Stage_CyberArenaGrid":
-                continue  # Handled cleanly below as Stage_ArenaDeckFrame + Stage_ArenaPanel
+            if base in ("Stage_CyberArenaGrid", "Component_ArenaPanel", "Aero_Armature"):
+                continue  # Handled explicitly above/below
             out_name = base if base.startswith("Stage_") else f"Stage_{_clean_identifier(base)}"
+            if out_name in exported_stage_names:
+                continue
             m = track(_join_object_to_origin_mesh(obj, out_name, tmp_col))
             if m:
                 stage_objs.append(m)
@@ -653,35 +671,41 @@ def export_inventory_to_game():
 
         arena_grid = bpy.data.objects.get("Stage_CyberArenaGrid")
         if arena_grid is not None:
-            # Derive Stage_ArenaPanel from Panel_0_0_Blue if not explicitly overridden
+            # Fallback if Component_ArenaPanel wasn't present
             if "Stage_ArenaPanel" not in exported_stage_names:
                 panel_src = bpy.data.objects.get("Panel_0_0_Blue")
                 if panel_src is not None:
-                    # Showroom panel is 0.96x0.96x0.07; live CyberArenaStage tile is 1.30x1.30x0.12
-                    m = track(
-                        _join_object_to_origin_mesh(
-                            panel_src,
-                            "Stage_ArenaPanel",
-                            tmp_col,
-                            scale_vec=(1.30 / 0.96, 1.30 / 0.96, 0.12 / 0.07),
-                        )
-                    )
+                    # Check whether grid is already 1:1 (~1.30m) or legacy showroom scale (~0.96m)
+                    px_dim = max(panel_src.dimensions.x, 0.01)
+                    if abs(px_dim - 1.30) < 0.15:
+                        sc_p = (1.0, 1.0, 1.0)
+                    else:
+                        sc_p = (1.30 / 0.96, 1.30 / 0.96, 0.12 / 0.07)
+                    m = track(_join_object_to_origin_mesh(panel_src, "Stage_ArenaPanel", tmp_col, scale_vec=sc_p))
                     if m:
                         stage_objs.append(m)
                         exported_stage_names.add("Stage_ArenaPanel")
 
             # Derive Stage_ArenaDeckFrame from non-panel children of Stage_CyberArenaGrid
             if "Stage_ArenaDeckFrame" not in exported_stage_names:
-                skip_panels = lambda o: o.name.split(".")[0].startswith("Panel_")
-                # Scale showroom 6.50x3.35x0.12 deck to live CyberArenaStage 9.20x4.90x0.16
+                skip_non_frame = lambda o: o.name.split(".")[0].startswith(("Panel_", "Stage_Opponent", "Aero_"))
+                deck_base = bpy.data.objects.get("Arena_DeckBase")
+                is_1to1 = deck_base is not None and deck_base.dimensions.x > 8.0
+                if is_1to1:
+                    # 1:1 game-scale arena deck (top of panels at Z=0.28, center of panels at Z=0.22 -> shift -0.22)
+                    sc_f = (1.0, 1.0, 1.0)
+                    off_f = (0.0, 0.0, -0.22)
+                else:
+                    sc_f = (9.20 / 6.50, 4.90 / 3.35, 0.16 / 0.12)
+                    off_f = (0.0, 0.0, -0.22)
                 m = track(
                     _join_object_to_origin_mesh(
                         arena_grid,
                         "Stage_ArenaDeckFrame",
                         tmp_col,
-                        scale_vec=(9.20 / 6.50, 4.90 / 3.35, 0.16 / 0.12),
-                        offset_vec=(0.0, 0.0, -0.22),
-                        skip_predicate=skip_panels,
+                        scale_vec=sc_f,
+                        offset_vec=off_f,
+                        skip_predicate=skip_non_frame,
                     )
                 )
                 if m:
