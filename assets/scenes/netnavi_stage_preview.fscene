@@ -1,0 +1,99 @@
+{
+  "fscene": 5,
+  "documentId": "ZY7NCPX9NX5TKCV1DQSX8BJDXM",
+  "stage": {
+    "environmentRef": "env:D3NSVKR000000"
+  },
+  "resources": {
+    "env:D3NSVKR000000": {
+      "kind": "environment",
+      "name": "Environment",
+      "environment": {
+        "type": "studio"
+      },
+      "environmentIntensity": 1.0,
+      "exposure": 1.0,
+      "toneMapping": "pbrNeutral",
+      "effects": {},
+      "skybox": {
+        "source": {
+          "type": "physical",
+          "sunDirection": [0.4000000059604645, 0.5, 0.6000000238418579],
+          "sunAngularRadius": 0.0175,
+          "rayleighCoefficient": 2.0,
+          "rayleighColor": [0.25999999046325684, 0.4099999964237213, 0.5799999833106995],
+          "mieCoefficient": 0.005,
+          "mieEccentricity": 0.8,
+          "mieColor": [0.6899999976158142, 0.7300000190734863, 0.8100000023841858],
+          "turbidity": 10.0,
+          "groundColor": [0.11999999731779099, 0.11999999731779099, 0.12999999523162842],
+          "energy": 1.0
+        },
+        "intensity": 1.0
+      },
+      "skyEnvironment": {
+        "source": {
+          "type": "physical",
+          "sunDirection": [0.4000000059604645, 0.5, 0.6000000238418579],
+          "sunAngularRadius": 0.0175,
+          "rayleighCoefficient": 2.0,
+          "rayleighColor": [0.25999999046325684, 0.4099999964237213, 0.5799999833106995],
+          "mieCoefficient": 0.005,
+          "mieEccentricity": 0.8,
+          "mieColor": [0.6899999976158142, 0.7300000190734863, 0.8100000023841858],
+          "turbidity": 10.0,
+          "groundColor": [0.11999999731779099, 0.11999999731779099, 0.12999999523162842],
+          "energy": 1.0
+        },
+        "refresh": "manual",
+        "intervalSeconds": 1.0,
+        "faceResolution": 128,
+        "equirectWidth": 512,
+        "sunLight": {}
+      }
+    }
+  },
+  "nodes": {
+    "n:D3NSVKR000002": {
+      "name": "aero_netnavi",
+      "transform": {
+        "trs": {
+          "t": [0.0, 0.18000000715255737, 0.0],
+          "r": [0.0, 0.0, 0.0, 1.0],
+          "s": [1.0, 1.0, 1.0]
+        }
+      },
+      "instance": {
+        "source": "imported/aero_netnavi.fsceneb"
+      }
+    },
+    "n:D3NSVKR000004": {
+      "name": "stage_assets",
+      "transform": {
+        "trs": {
+          "t": [0.0, 0.0, 0.0],
+          "r": [0.0, 0.0, 0.0, 1.0],
+          "s": [1.0, 1.0, 1.0]
+        }
+      },
+      "instance": {
+        "source": "imported/stage_assets.fsceneb"
+      }
+    }
+  },
+  "roots": [
+    "n:D3NSVKR000002",
+    "n:D3NSVKR000004"
+  ],
+  "editor": {
+    "camera": {
+      "azimuth": 3.45,
+      "elevation": 0.22,
+      "radius": 3.0,
+      "target": [0.0, 1.0499999523162842, 0.0]
+    },
+    "selection": [
+      "n:D3NSVKR000002"
+    ]
+  }
+}

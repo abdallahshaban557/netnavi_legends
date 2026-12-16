@@ -947,185 +947,197 @@ class NaviMeshBuilder {
             profile.secondaryColorValue == 0xFFFFB800 &&
             profile.glowColorValue == 0xFF00F0D0);
 
-    // Rich matte-satin PBR palette calibrated to our Blender AgX studio look (zero plastic clearcoat!)
-    final armorBaseColor = isClassicAero ? const Color(0xFF1564DC) : profile.primaryColor;
-    final secondaryBaseColor = isClassicAero ? const Color(0xFFFFD800) : profile.secondaryColor;
-    final stripeBaseColor = isClassicAero
-        ? const Color(0xFF4EE8D4)
-        : (Color.lerp(profile.glowColor, Colors.white, 0.16) ?? profile.glowColor);
-    final coreBaseColor = isClassicAero ? const Color(0xFFD61A14) : profile.glowColor;
+    final armorBaseColor = profile.primaryColor;
+    final secondaryBaseColor = profile.secondaryColor;
+    final stripeBaseColor =
+        Color.lerp(profile.glowColor, Colors.white, 0.16) ?? profile.glowColor;
+    final coreBaseColor = profile.glowColor;
 
-    final primaryMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(armorBaseColor)
-      ..metallicFactor = (profile.metallic * 0.20).clamp(0.04, 0.24)
-      ..roughnessFactor = (profile.roughness + 0.18).clamp(0.38, 0.56)
-      ..specular = 0.28
-      ..clearcoat = 0.0;
+    // Blender (`netnavi_asset_inventory.blend`, calibrated to Khronos PBR Neutral + Studio IBL)
+    // is the visual & PBR material source of truth:
+    //   - `FaceSkin`, `EyeMaterial`, `UndersuitNavy`, `BootSole`, and hardware trims use
+    //     Blender's exported GLB materials directly with zero hardcoded Dart overrides.
+    //   - For `Aero.EXE`, armor/trim/emblem materials clone Blender's exact color, roughness,
+    //     metallic, specular, and emission 1:1 (isolated per instance for hit-flash).
+    //   - For reskinned Navis (`Crimson.EXE`, `Phantom.EXE`, custom), armor/trim/cape/wings
+    //     inherit Blender's authored roughness/metallic/specular finish and only tint color.
+    final armorMaterials = <PhysicallyBasedMaterial>[];
+    final glowMaterials = <PhysicallyBasedMaterial>[];
 
-    final primaryDeepMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(_scaleColor(armorBaseColor, 0.44))
-      ..metallicFactor = 0.10
-      ..roughnessFactor = 0.44
-      ..specular = 0.26
-      ..clearcoat = 0.0;
+    PhysicallyBasedMaterial? primaryMat;
+    PhysicallyBasedMaterial? primaryDeepMat;
+    PhysicallyBasedMaterial? secondaryMat;
+    PhysicallyBasedMaterial? suitStripeMat;
+    PhysicallyBasedMaterial? glowCoreMat;
+    PhysicallyBasedMaterial? capeFabricMat;
+    PhysicallyBasedMaterial? glowMat;
+    PhysicallyBasedMaterial? wingMat;
 
-    final secondaryMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(secondaryBaseColor)
-      ..metallicFactor = (profile.metallic * 0.30).clamp(0.06, 0.32)
-      ..roughnessFactor = (profile.roughness + 0.08).clamp(0.28, 0.46)
-      ..specular = 0.38
-      ..clearcoat = 0.0
-      ..emissiveFactor = colorToHdrVec4(secondaryBaseColor, intensity: 0.08);
-
-    final carbonUndersuitMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFF121030))
-      ..metallicFactor = 0.0
-      ..roughnessFactor = 0.86
-      ..specular = 0.10
-      ..clearcoat = 0.0;
-
-    final darkMachinedMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFF252D40))
-      ..metallicFactor = 0.78
-      ..roughnessFactor = 0.28
-      ..clearcoat = 0.0;
-
-    final titaniumJointMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFFD6E2F0))
-      ..metallicFactor = 0.82
-      ..roughnessFactor = 0.22
-      ..clearcoat = 0.0;
-
-    final suitStripeMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(stripeBaseColor)
-      ..metallicFactor = 0.02
-      ..roughnessFactor = 0.50
-      ..specular = 0.20
-      ..clearcoat = 0.0
-      ..emissiveFactor = colorToHdrVec4(stripeBaseColor, intensity: 0.14);
-
-    final glowCoreMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(coreBaseColor)
-      ..metallicFactor = 0.04
-      ..roughnessFactor = 0.42
-      ..specular = 0.24
-      ..clearcoat = 0.0
-      ..emissiveFactor = colorToHdrVec4(coreBaseColor, intensity: isClassicAero ? 0.12 : 0.36);
-
-    final glowMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(profile.glowColor)
-      ..metallicFactor = 0.04
-      ..roughnessFactor = 0.18
-      ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.80);
-
-    final whiteCoreMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFFFFFFFF))
-      ..metallicFactor = 0.0
-      ..roughnessFactor = 0.10
-      ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFFFFF), intensity: 1.35);
-
-    final accentCeramicMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFFF2F7FF))
-      ..metallicFactor = 0.16
-      ..roughnessFactor = 0.34
-      ..clearcoat = 0.0;
-
-    final outsoleMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(const Color(0xFF0C1022))
-      ..metallicFactor = 0.0
-      ..roughnessFactor = 0.88
-      ..specular = 0.08;
-
-    final capeFabricMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(armorBaseColor)
-      ..metallicFactor = 0.02
-      ..roughnessFactor = 0.84
-      ..clearcoat = 0.0;
-
-    final wingMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.50)
-      ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.72)
-      ..alphaMode = AlphaMode.blend
-      ..metallicFactor = 0.0
-      ..roughnessFactor = 0.16;
-
-    PhysicallyBasedMaterial? cachedFaceMat;
-    PhysicallyBasedMaterial? cachedEyeMat;
+    PhysicallyBasedMaterial cloneFromBlender(
+      Material original, {
+      Color? tintBase,
+      double? tintAlpha,
+      Color? tintEmissive,
+      double? emissiveIntensity,
+      bool trackArmorFlash = false,
+      bool trackGlowPulse = false,
+    }) {
+      final src = original is PhysicallyBasedMaterial ? original : null;
+      final mat = PhysicallyBasedMaterial(
+        baseColorTexture: src?.baseColorTexture,
+        metallicRoughnessTexture: src?.metallicRoughnessTexture,
+        normalTexture: src?.normalTexture,
+        occlusionTexture: src?.occlusionTexture,
+        emissiveTexture: src?.emissiveTexture,
+      )
+        ..baseColorFactor = tintBase != null
+            ? colorToLinearVec4(tintBase, alphaOverride: tintAlpha)
+            : (src?.baseColorFactor.clone() ?? vm.Vector4(1, 1, 1, 1))
+        ..metallicFactor = src?.metallicFactor ?? 0.08
+        ..roughnessFactor = src?.roughnessFactor ?? 0.44
+        ..specular = src?.specular ?? 0.28
+        ..clearcoat = src?.clearcoat ?? 0.0
+        ..alphaMode = src?.alphaMode ?? AlphaMode.opaque
+        ..emissiveFactor = tintEmissive != null
+            ? colorToHdrVec4(tintEmissive, intensity: emissiveIntensity ?? 0.80)
+            : (src?.emissiveFactor.clone() ?? vm.Vector4(0, 0, 0, 1));
+      if (trackArmorFlash) armorMaterials.add(mat);
+      if (trackGlowPulse) glowMaterials.add(mat);
+      return mat;
+    }
 
     Material reskin(String matName, Material original) {
-      // Base character materials (aero_netnavi.glb)
+      // Base & accessory armor materials — inherit Blender finish 1:1!
       if (matName.startsWith('PrimaryArmor') ||
           matName.startsWith('Inv_CobaltArmor') ||
           matName.startsWith('Inv_CrimsonArmor') ||
           matName.startsWith('Inv_VioletArmor')) {
-        return primaryMat;
+        return primaryMat ??= cloneFromBlender(
+          original,
+          tintBase: isClassicAero ? null : armorBaseColor,
+          trackArmorFlash: true,
+        );
       }
       if (matName.startsWith('PrimaryDeep') ||
           matName.startsWith('Inv_CobaltDeep') ||
           matName.startsWith('Inv_CrimsonDeep') ||
           matName.startsWith('Inv_VioletDeep')) {
-        return primaryDeepMat;
+        return primaryDeepMat ??= cloneFromBlender(
+          original,
+          tintBase: isClassicAero ? null : _scaleColor(armorBaseColor, 0.44),
+          trackArmorFlash: true,
+        );
       }
       if (matName.startsWith('SecondaryTrim') ||
           matName.startsWith('Inv_GoldTrim') ||
           matName.startsWith('Inv_ChromeSilver')) {
-        return secondaryMat;
+        return secondaryMat ??= cloneFromBlender(
+          original,
+          tintBase: isClassicAero ? null : secondaryBaseColor,
+          tintEmissive: isClassicAero ? null : secondaryBaseColor,
+          emissiveIntensity: 0.08,
+          trackArmorFlash: true,
+        );
       }
-      if (matName.startsWith('UndersuitNavy') || matName.startsWith('Inv_UndersuitNavy')) return carbonUndersuitMat;
-      if (matName.startsWith('SuitStripe') || matName.startsWith('Inv_AquaTrim')) return suitStripeMat;
-      if (matName.startsWith('GlowCore') || matName.startsWith('Inv_RubyCore')) return glowCoreMat;
-      if (matName.startsWith('BootSole') || matName.startsWith('Inv_BootSole')) return outsoleMat;
-      // Accessory & weapon hardware materials (navi_accessories.glb)
-      if (matName.startsWith('Inv_Gunmetal')) return darkMachinedMat;
-      if (matName.startsWith('Inv_BrushedTitanium')) return titaniumJointMat;
-      if (matName.startsWith('Inv_PearlWhite')) return accentCeramicMat;
+      if (matName.startsWith('SuitStripe') || matName.startsWith('Inv_AquaTrim')) {
+        return suitStripeMat ??= cloneFromBlender(
+          original,
+          tintBase: isClassicAero ? null : stripeBaseColor,
+          tintEmissive: isClassicAero ? null : stripeBaseColor,
+          emissiveIntensity: 0.14,
+        );
+      }
+      if (matName.startsWith('GlowCore') || matName.startsWith('Inv_RubyCore')) {
+        return glowCoreMat ??= cloneFromBlender(
+          original,
+          tintBase: isClassicAero ? null : coreBaseColor,
+          tintEmissive: isClassicAero ? null : coreBaseColor,
+          emissiveIntensity: 0.36,
+        );
+      }
+      if (matName.startsWith('Inv_CapeRed')) {
+        return capeFabricMat ??= cloneFromBlender(
+          original,
+          tintBase: armorBaseColor,
+          trackArmorFlash: true,
+        );
+      }
       if (matName.startsWith('Inv_CyanGlow') ||
           matName.startsWith('Inv_GoldGlow') ||
           matName.startsWith('Inv_MintGlow')) {
-        return glowMat;
+        return glowMat ??= cloneFromBlender(
+          original,
+          tintBase: profile.glowColor,
+          tintEmissive: profile.glowColor,
+          emissiveIntensity: 0.80,
+          trackGlowPulse: true,
+        );
       }
-      if (matName.startsWith('Inv_CyanAura') || matName.startsWith('Inv_MintAura')) return wingMat;
-      if (matName.startsWith('Inv_WhiteHot')) return whiteCoreMat;
-      if (matName.startsWith('Inv_CapeRed')) return capeFabricMat;
-      if (matName.startsWith('FaceSkin')) {
-        if (cachedFaceMat != null) return cachedFaceMat!;
-        final TextureSource? faceTex =
-            original is PhysicallyBasedMaterial ? original.baseColorTexture : null;
-        cachedFaceMat = PhysicallyBasedMaterial(
-          baseColorTexture: faceTex,
-          emissiveTexture: faceTex,
-        )
-          ..baseColorFactor = vm.Vector4(1.0, 1.0, 1.0, 1.0)
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.86
-          ..specular = 0.08
-          ..clearcoat = 0.0
-          ..emissiveFactor = vm.Vector4(0.32, 0.28, 0.24, 1.0);
-        return cachedFaceMat!;
+      if (matName.startsWith('Inv_CyanAura') || matName.startsWith('Inv_MintAura')) {
+        return wingMat ??= cloneFromBlender(
+          original,
+          tintBase: profile.glowColor,
+          tintAlpha: 0.50,
+          tintEmissive: profile.glowColor,
+          emissiveIntensity: 0.72,
+        )..alphaMode = AlphaMode.blend;
       }
-      if (matName.startsWith('EyeMaterial')) {
-        if (cachedEyeMat != null) return cachedEyeMat!;
-        final TextureSource? eyeTex =
-            original is PhysicallyBasedMaterial ? original.baseColorTexture : null;
-        cachedEyeMat = PhysicallyBasedMaterial(
-          baseColorTexture: eyeTex,
-          emissiveTexture: eyeTex,
-        )
-          ..baseColorFactor = vm.Vector4(1.0, 1.0, 1.0, 1.0)
-          ..metallicFactor = 0.0
-          ..roughnessFactor = 0.92
-          ..specular = 0.0
-          ..clearcoat = 0.0
-          ..emissiveFactor = vm.Vector4(0.24, 0.24, 0.24, 1.0);
-        return cachedEyeMat!;
-      }
+      // FaceSkin, EyeMaterial, UndersuitNavy, BootSole, Inv_Gunmetal, Inv_BrushedTitanium,
+      // Inv_PearlWhite, Inv_WhiteHot: use Blender's exact exported GLB materials untouched!
       return original;
     }
 
-    final armorMaterials = <PhysicallyBasedMaterial>[primaryMat, primaryDeepMat, secondaryMat];
-    // Keep only `glowMat` in `glowMaterials` so `NaviRig.animate` doesn't overwrite
-    // Aero's ruby-crimson `glowCoreMat` or aqua `suitStripeMat` with cyan emissive!
-    final glowMaterials = <PhysicallyBasedMaterial>[glowMat];
+    // Fallback materials used only if an optional Blender accessory pack is unavailable
+    final fallbackGlowMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(profile.glowColor)
+      ..metallicFactor = 0.04
+      ..roughnessFactor = 0.18
+      ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.80);
+    glowMaterials.add(fallbackGlowMat);
+
+    final fallbackPrimaryMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(armorBaseColor)
+      ..metallicFactor = 0.08
+      ..roughnessFactor = 0.44;
+    final fallbackSecondaryMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(secondaryBaseColor)
+      ..metallicFactor = 0.14
+      ..roughnessFactor = 0.34;
+    final fallbackDarkMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF252D40))
+      ..metallicFactor = 0.78
+      ..roughnessFactor = 0.28;
+    final fallbackTitaniumMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFFD6E2F0))
+      ..metallicFactor = 0.82
+      ..roughnessFactor = 0.22;
+    final fallbackWhiteMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFFFFFFFF))
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.10
+      ..emissiveFactor = colorToHdrVec4(const Color(0xFFFFFFFF), intensity: 1.35);
+    final fallbackAccentMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFFF2F7FF))
+      ..metallicFactor = 0.16
+      ..roughnessFactor = 0.34;
+    final fallbackDeepMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(_scaleColor(armorBaseColor, 0.44))
+      ..metallicFactor = 0.10
+      ..roughnessFactor = 0.44;
+    final fallbackUndersuitMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(const Color(0xFF121030))
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.86;
+    final fallbackCapeMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(armorBaseColor)
+      ..metallicFactor = 0.02
+      ..roughnessFactor = 0.84;
+    final fallbackWingMat = PhysicallyBasedMaterial()
+      ..baseColorFactor = colorToLinearVec4(profile.glowColor, alphaOverride: 0.50)
+      ..emissiveFactor = colorToHdrVec4(profile.glowColor, intensity: 0.72)
+      ..alphaMode = AlphaMode.blend
+      ..metallicFactor = 0.0
+      ..roughnessFactor = 0.16;
 
     final torsoScaleX = switch (profile.chassis) {
       ChassisStyle.aegis => 1.10,
@@ -1146,7 +1158,7 @@ class NaviMeshBuilder {
 
     final baseRingNode = Node(
       name: 'base_ring',
-      mesh: Mesh(_sharedBaseRingGeo, glowMat),
+      mesh: Mesh(_sharedBaseRingGeo, fallbackGlowMat),
     )..position = vm.Vector3(0, 0.016, 0);
     root.add(baseRingNode);
 
@@ -1224,7 +1236,6 @@ class NaviMeshBuilder {
             final halo = NaviModelAssets.clonePart('Acc_Back_DataHalo', reskin: reskin);
             if (halo != null) backModuleNode.add(halo);
           case BackModuleStyle.shieldCape:
-            armorMaterials.add(capeFabricMat);
             final cape = NaviModelAssets.clonePart('Acc_Back_AegisMantle', reskin: reskin);
             if (cape != null) {
               cape.scale = vm.Vector3(torsoScaleX, 1.0, chestDepthScale);
@@ -1249,12 +1260,12 @@ class NaviMeshBuilder {
           busterMorphNode.add(blenderBuster);
         } else {
           busterMorphNode = _buildBusterMorphNode(
-            primaryMat: primaryMat,
-            secondaryMat: secondaryMat,
-            darkMachinedMat: darkMachinedMat,
-            titaniumJointMat: titaniumJointMat,
-            glowMat: glowMat,
-            whiteCoreMat: whiteCoreMat,
+            primaryMat: primaryMat ?? fallbackPrimaryMat,
+            secondaryMat: secondaryMat ?? fallbackSecondaryMat,
+            darkMachinedMat: fallbackDarkMat,
+            titaniumJointMat: fallbackTitaniumMat,
+            glowMat: glowMat ?? fallbackGlowMat,
+            whiteCoreMat: fallbackWhiteMat,
           );
         }
         weaponNode.add(busterMorphNode);
@@ -1277,7 +1288,7 @@ class NaviMeshBuilder {
 
         final partForearmR = animatedRoot.getChildByName('Part_Forearm_NegX') ?? Node(name: 'right_hand');
         final partHandR = animatedRoot.getChildByName('Part_Hand_NegX');
-        final vfx = _attachSharedVfxNodes(root, weaponNode, glowMat);
+        final vfx = _attachSharedVfxNodes(root, weaponNode, glowMat ?? fallbackGlowMat);
 
         return NaviRig(
           root: root,
@@ -1368,14 +1379,14 @@ class NaviMeshBuilder {
             );
             for (final side in [-1.0, 1.0]) {
               crestBatch.add(
-                accentCeramicMat,
+                fallbackAccentMat,
                 vFinRaw,
                 position: vm.Vector3(side * 0.018, headCenterY + 0.095, 0.148),
                 rotation: vm.Quaternion.euler(side * 0.22, -0.24, -side * 0.66),
               );
             }
             crestBatch.add(
-              glowMat,
+              glowMat ?? fallbackGlowMat,
               SculptedGeometry.sphereRaw(radius: 0.022, segments: 12, rings: 8),
               position: vm.Vector3(0, headCenterY + 0.086, 0.160),
               scale: vm.Vector3(0.85, 1.15, 0.55),
@@ -1390,14 +1401,14 @@ class NaviMeshBuilder {
             );
             for (final side in [-1.0, 1.0]) {
               crestBatch.add(
-                secondaryMat,
+                secondaryMat ?? fallbackSecondaryMat,
                 antRaw,
                 position: vm.Vector3(side * 0.072, headCenterY + 0.172, 0.016),
                 rotation: vm.Quaternion.euler(0, -0.92, -side * 0.18),
               );
             }
             crestBatch.add(
-              primaryDeepMat,
+              primaryDeepMat ?? fallbackDeepMat,
               SculptedGeometry.curvedBandRaw(
                 radiusX: 0.124,
                 radiusZ: 0.132,
@@ -1419,14 +1430,14 @@ class NaviMeshBuilder {
             );
             for (final side in [-1.0, 1.0]) {
               crestBatch.add(
-                glowMat,
+                glowMat ?? fallbackGlowMat,
                 wingFinRaw,
                 position: vm.Vector3(side * 0.174, headCenterY + 0.036, -0.008),
                 rotation: vm.Quaternion.euler(side * 0.18, -0.30, -side * 0.48),
               );
             }
             crestBatch.add(
-              accentCeramicMat,
+              fallbackAccentMat,
               SculptedGeometry.curvedBandRaw(
                 radiusX: 0.168,
                 radiusZ: 0.164,
@@ -1440,7 +1451,7 @@ class NaviMeshBuilder {
             );
           case HelmetStyle.stealthHood:
             crestBatch.add(
-              primaryDeepMat,
+              primaryDeepMat ?? fallbackDeepMat,
               SculptedGeometry.armorShellRaw(
                 radiusX: 0.176,
                 radiusZ: 0.176,
@@ -1459,7 +1470,7 @@ class NaviMeshBuilder {
               position: vm.Vector3(0, headCenterY + 0.125, 0.002),
             );
             crestBatch.add(
-              carbonUndersuitMat,
+              fallbackUndersuitMat,
               SculptedGeometry.curvedBandRaw(
                 radiusX: 0.126,
                 radiusZ: 0.134,
@@ -1521,12 +1532,12 @@ class NaviMeshBuilder {
       busterMorphNode.add(blenderBuster);
     } else {
       busterMorphNode = _buildBusterMorphNode(
-        primaryMat: primaryMat,
-        secondaryMat: secondaryMat,
-        darkMachinedMat: darkMachinedMat,
-        titaniumJointMat: titaniumJointMat,
-        glowMat: glowMat,
-        whiteCoreMat: whiteCoreMat,
+        primaryMat: primaryMat ?? fallbackPrimaryMat,
+        secondaryMat: secondaryMat ?? fallbackSecondaryMat,
+        darkMachinedMat: fallbackDarkMat,
+        titaniumJointMat: fallbackTitaniumMat,
+        glowMat: glowMat ?? fallbackGlowMat,
+        whiteCoreMat: fallbackWhiteMat,
       );
     }
     weaponNode.add(busterMorphNode);
@@ -1576,13 +1587,13 @@ class NaviMeshBuilder {
           );
           for (final side in [-1.0, 1.0]) {
             wingBatch.add(
-              wingMat,
+              wingMat ?? fallbackWingMat,
               upperWingRaw,
               position: vm.Vector3(side * 0.065, 0.055, -0.04),
               rotation: vm.Quaternion.euler(side * 0.24, -0.10, -side * 1.16),
             );
             wingBatch.add(
-              wingMat,
+              wingMat ?? fallbackWingMat,
               lowerWingRaw,
               position: vm.Vector3(side * 0.058, -0.032, -0.04),
               rotation: vm.Quaternion.euler(side * 0.18, -0.08, -side * 1.46),
@@ -1600,12 +1611,12 @@ class NaviMeshBuilder {
           final haloBatch = MeshBatcher();
           final haloRot = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2);
           haloBatch.add(
-            secondaryMat,
+            secondaryMat ?? fallbackSecondaryMat,
             SculptedGeometry.torusRaw(radius: 0.32, tubeRadius: 0.015, radialSegments: 26, tubularSegments: 10),
             rotation: haloRot,
           );
           haloBatch.add(
-            glowMat,
+            glowMat ?? fallbackGlowMat,
             SculptedGeometry.torusRaw(radius: 0.28, tubeRadius: 0.010, radialSegments: 24, tubularSegments: 8),
             rotation: haloRot,
           );
@@ -1613,7 +1624,7 @@ class NaviMeshBuilder {
           for (var i = 0; i < 4; i++) {
             final a = i * math.pi / 2;
             haloBatch.add(
-              accentCeramicMat,
+              fallbackAccentMat,
               crystalRaw,
               position: vm.Vector3(math.cos(a) * 0.32, math.sin(a) * 0.32, 0),
             );
@@ -1622,16 +1633,16 @@ class NaviMeshBuilder {
         }
       case BackModuleStyle.shieldCape:
         backModuleNode.position = vm.Vector3(0, 0.31, -0.09 * chestDepthScale);
-        armorMaterials.add(capeFabricMat);
         final blenderCape = NaviModelAssets.clonePart('Acc_Back_AegisMantle', reskin: reskin);
         if (blenderCape != null) {
           blenderCape.scale = vm.Vector3(torsoScaleX, 1.0, chestDepthScale);
           backModuleNode.add(blenderCape);
         } else {
+          armorMaterials.add(fallbackCapeMat);
           backModuleNode.position = vm.Vector3(0, 0.39, -0.088 * chestDepthScale);
           final capeBatch = MeshBatcher();
           capeBatch.add(
-            capeFabricMat,
+            fallbackCapeMat,
             SculptedGeometry.drapedCapeRaw(
               length: 0.84,
               topRadiusX: 0.148 * torsoScaleX,
@@ -1648,7 +1659,7 @@ class NaviMeshBuilder {
             ),
           );
           capeBatch.add(
-            secondaryMat,
+            secondaryMat ?? fallbackSecondaryMat,
             SculptedGeometry.drapedCapeHemTrimRaw(
               length: 0.84,
               bandHeight: 0.028,
@@ -1665,7 +1676,7 @@ class NaviMeshBuilder {
             ),
           );
           capeBatch.add(
-            secondaryMat,
+            secondaryMat ?? fallbackSecondaryMat,
             SculptedGeometry.curvedBandRaw(
               radiusX: 0.120 * torsoScaleX,
               radiusZ: 0.094 * chestDepthScale,
@@ -1702,7 +1713,7 @@ class NaviMeshBuilder {
     if (rShin != null) rightKneePivot.add(rShin);
 
     // 7. SHARED VFX NODES (barrier, buster charge absorption streaks, focus rings)
-    final vfx = _attachSharedVfxNodes(root, weaponNode, glowMat);
+    final vfx = _attachSharedVfxNodes(root, weaponNode, glowMat ?? fallbackGlowMat);
 
     return NaviRig(
       root: root,
