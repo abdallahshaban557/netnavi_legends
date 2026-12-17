@@ -449,6 +449,17 @@ class NetBattleEngine {
     }
   }
 
+  /// Returns the exact 3D world-space tip of the fighter's right-arm Mega Buster
+  /// / weapon muzzle while aiming downrange (`Forearm.R` + `Acc_Weapon_MegaBuster`).
+  vm.Vector3 _armMuzzleWorldPos(FighterState f, {double forwardExtra = 0.0}) {
+    final dir = f.isPlayer1 ? 1.0 : -1.0;
+    return vm.Vector3(
+      f.visualX + dir * (0.72 + forwardExtra),
+      1.31,
+      f.visualZ - dir * 0.14,
+    );
+  }
+
   void fireBuster(FighterState f, {bool charged = false}) {
     if (paused || battleOver || f.isDefeated || f.stunTimer > 0) return;
     if (!charged && f.busterCooldown > 0) return;
@@ -464,14 +475,13 @@ class NetBattleEngine {
         : f.profile.stats.busterDamage;
     final color = f.profile.glowColor;
 
-    final startX = CyberArenaStage.colToX(f.col) + dir * 0.55;
-    final startZ = CyberArenaStage.rowToZ(f.row);
+    final muzzle = _armMuzzleWorldPos(f);
 
     final node = BattleVfxBuilder.buildBusterShot(
       color,
       dir: dir,
       charged: charged,
-    )..position = vm.Vector3(startX, 0.96, startZ);
+    )..position = muzzle;
     scene.add(node);
 
     _projectiles.add(
@@ -479,8 +489,8 @@ class NetBattleEngine {
         node: node,
         fromPlayer1: f.isPlayer1,
         row: f.row,
-        x: startX,
-        z: startZ,
+        x: muzzle.x,
+        z: muzzle.z,
         vx: dir * (charged ? 7.2 : 9.2),
         vz: 0.0,
         damage: dmg,
@@ -538,23 +548,21 @@ class NetBattleEngine {
       case ExAbility.plasmaOverdrive:
         f.busterRecoil = 1.0;
         for (var i = 0; i < 3; i++) {
-          final offset = i * 0.72;
-          final startX = CyberArenaStage.colToX(f.col) + dir * (0.48 + offset);
-          final startZ = CyberArenaStage.rowToZ(f.row);
+          final muzzle = _armMuzzleWorldPos(f, forwardExtra: i * 0.72);
           final node = BattleVfxBuilder.buildBusterShot(
             f.profile.glowColor,
             dir: dir.toDouble(),
             charged: true,
             overdrive: true,
-          )..position = vm.Vector3(startX, 0.96, startZ);
+          )..position = muzzle;
           scene.add(node);
           _projectiles.add(
             _BattleProjectile(
               node: node,
               fromPlayer1: f.isPlayer1,
               row: f.row,
-              x: startX,
-              z: startZ,
+              x: muzzle.x,
+              z: muzzle.z,
               vx: dir * 8.4,
               vz: 0,
               damage: (ex.basePower / 2.2).round(),
@@ -643,21 +651,20 @@ class NetBattleEngine {
           BattleVfxBuilder.buildArmCannonOverlay(chip.accentColor, heavy: isHeavy),
           life: isHeavy ? 0.78 : 0.68,
         );
-        final startX = f.visualX + dir * 0.72;
-        final startZ = f.visualZ;
+        final muzzle = _armMuzzleWorldPos(f, forwardExtra: 0.24);
         final node = BattleVfxBuilder.buildCannonShell(
           chip.accentColor,
           heavy: isHeavy,
           dir: dir.toDouble(),
-        )..position = vm.Vector3(startX, 1.02, startZ);
+        )..position = muzzle;
         scene.add(node);
         _projectiles.add(
           _BattleProjectile(
             node: node,
             fromPlayer1: f.isPlayer1,
             row: f.row,
-            x: startX,
-            z: startZ,
+            x: muzzle.x,
+            z: muzzle.z,
             vx: dir * (isHeavy ? 9.6 : 8.6),
             vz: 0,
             damage: chip.damage,
@@ -1228,11 +1235,12 @@ class NetBattleEngine {
   void _spawnLaserBeam(FighterState f, Color color) {
     final dir = f.isPlayer1 ? 1.0 : -1.0;
     f.velX -= dir * 3.0;
+    final muzzle = _armMuzzleWorldPos(f);
     final node = BattleVfxBuilder.buildNeoLaserBeam(color, dir: dir)
       ..position = vm.Vector3(
-        f.visualX + dir * 4.35,
-        1.02,
-        f.visualZ,
+        muzzle.x + dir * 3.65,
+        muzzle.y,
+        muzzle.z,
       );
     scene.add(node);
     _vfxList.add(

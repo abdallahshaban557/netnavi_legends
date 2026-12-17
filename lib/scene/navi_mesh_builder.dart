@@ -2028,7 +2028,7 @@ class NaviMeshBuilder {
     root.add(chargeFullShellNode);
 
     final muzzleChargeNode = Node(name: 'muzzle_charge')
-      ..position = vm.Vector3(0, -0.388, 0)
+      ..position = vm.Vector3(0, -0.422, 0)
       ..visible = false;
     final muzzleOrbNode = Node(mesh: Mesh(_sharedMuzzleOrbGeo, muzzleCoreMat));
     muzzleChargeNode.add(muzzleOrbNode);
@@ -4062,7 +4062,7 @@ class NaviMeshBuilder {
 
     // Buster muzzle charge anchor: radial energy streaks pull straight into the barrel tip!
     final muzzleChargeNode = Node(name: 'muzzle_charge')
-      ..position = vm.Vector3(0, -0.388, 0)
+      ..position = vm.Vector3(0, -0.422, 0)
       ..visible = false;
     final muzzleOrbNode = Node(mesh: Mesh(_sharedMuzzleOrbGeo, muzzleCoreMat));
     muzzleChargeNode.add(muzzleOrbNode);
