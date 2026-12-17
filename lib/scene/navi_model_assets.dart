@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint, kDebugMode;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -25,7 +25,13 @@ class NaviModelAssets {
   static Future<void>? _loadFuture;
   static bool _baseLoaded = false;
   static Node? _baseSceneRoot;
+  static final Map<String, Node> _packRoots = {};
   static final Map<String, Node> _assets = {};
+
+  /// Increments whenever `flutter_scene` hot-reloads any compiled `.glb` pack
+  /// in debug mode (triggered by Hot Reload `r` after re-exporting from Blender).
+  /// Active 3D views listen to this notifier to swap in fresh clones in place.
+  static final ValueNotifier<int> reloadVersion = ValueNotifier<int>(0);
 
   /// Whether the 14-limb Blender master character base is loaded & ready.
   static bool get isLoaded => _baseLoaded && _assets.containsKey('Part_Torso');
@@ -64,32 +70,66 @@ class NaviModelAssets {
     }
   }
 
+  static int _indexPackRoot(
+    Node root, {
+    required List<String> requiredPrefixes,
+    required bool markBase,
+  }) {
+    var count = 0;
+    void walk(Node n) {
+      if (n.mesh != null) {
+        final cleanName = n.name.split('.').first;
+        if (requiredPrefixes.any(cleanName.startsWith)) {
+          _assets[cleanName] = n;
+          count++;
+        }
+      }
+      for (final child in n.children) {
+        walk(child);
+      }
+    }
+
+    walk(root);
+    if (markBase && count >= 14) {
+      _baseSceneRoot = root;
+      _baseLoaded = true;
+    }
+    return count;
+  }
+
   static Future<void> _loadPack(
     String assetPath, {
     required List<String> requiredPrefixes,
     bool markBase = false,
   }) async {
     try {
-      final root = await loadScene(assetPath);
-      var count = 0;
-      void walk(Node n) {
-        if (n.mesh != null) {
-          final cleanName = n.name.split('.').first;
-          if (requiredPrefixes.any(cleanName.startsWith)) {
-            _assets[cleanName] = n;
-            count++;
-          }
-        }
-        for (final child in n.children) {
-          walk(child);
-        }
-      }
-
-      walk(root);
-      if (markBase && count >= 14) {
-        _baseSceneRoot = root;
-        _baseLoaded = true;
-      }
+      final root = await loadScene(
+        assetPath,
+        onReload: kDebugMode
+            ? (updatedRoot) {
+                _packRoots[assetPath] = updatedRoot;
+                final count = _indexPackRoot(
+                  updatedRoot,
+                  requiredPrefixes: requiredPrefixes,
+                  markBase: markBase,
+                );
+                debugPrint(
+                  'NaviModelAssets: hot-reloaded $assetPath ($count meshes, '
+                  '${updatedRoot.parsedAnimations.length} animations)',
+                );
+                reloadVersion.value++;
+              }
+            : null,
+      );
+      // Keep strong references to every loaded pack root so flutter_scene's
+      // HotReloadCoordinator (which tracks roots via WeakReference) continues
+      // watching all 4 `.glb` packs across hot reloads.
+      _packRoots[assetPath] = root;
+      _indexPackRoot(
+        root,
+        requiredPrefixes: requiredPrefixes,
+        markBase: markBase,
+      );
     } catch (e) {
       debugPrint('NaviModelAssets: could not load $assetPath ($e); using procedural fallback.');
     }

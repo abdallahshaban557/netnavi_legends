@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,7 +58,15 @@ class _BattleScreenState extends State<BattleScreen> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
+    if (kDebugMode) {
+      NaviModelAssets.reloadVersion.addListener(_onAssetsHotReloaded);
+    }
     _initArena();
+  }
+
+  void _onAssetsHotReloaded() {
+    if (!mounted || !_ready) return;
+    _engine?.hotReloadModels();
   }
 
   bool _onHardwareKey(KeyEvent event) {
@@ -321,6 +330,9 @@ class _BattleScreenState extends State<BattleScreen> {
 
   @override
   void dispose() {
+    if (kDebugMode) {
+      NaviModelAssets.reloadVersion.removeListener(_onAssetsHotReloaded);
+    }
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _hudTick.dispose();
     _focusNode.dispose();

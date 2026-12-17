@@ -40,7 +40,7 @@ class FighterState {
 
   final NetNaviProfile profile;
   final bool isPlayer1;
-  final NaviRig rig;
+  NaviRig rig;
 
   int row;
   int col;
@@ -258,6 +258,32 @@ class NetBattleEngine {
   final List<_DelayedTileStrike> _delayedStrikes = [];
   final List<_TransientVfx> _vfxList = [];
   final List<CombatPopup> popups = [];
+
+  /// Debug hot-reload helper: swaps both fighter rigs and Blender stage meshes
+  /// in place after `.glb` assets hot-reload without resetting match state.
+  void hotReloadModels() {
+    stage.hotReloadBlenderMeshes(scene);
+    for (final f in [p1, p2]) {
+      final oldRoot = f.rig.root;
+      final pos = oldRoot.position.clone();
+      final rot = oldRoot.rotation.clone();
+      scene.root.remove(oldRoot);
+      final freshRig = NaviMeshBuilder.build(f.profile);
+      freshRig.root
+        ..position = pos
+        ..rotation = rot;
+      scene.add(freshRig.root);
+      f.rig = freshRig;
+      f.rig.animate(
+        time: elapsed,
+        dt: 1 / 60,
+        inCombat: true,
+        chargeRatio: f.charging ? f.chargeRatio : 0.0,
+        defeated: f.isDefeated,
+      );
+    }
+    _updatePanels();
+  }
   final math.Random _rng = math.Random();
 
   // Shared GPU geometry & materials reused across rapid explosion bursts (avoids mid-fight GPU uploads!)

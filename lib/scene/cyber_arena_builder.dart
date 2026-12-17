@@ -185,6 +185,10 @@ class CyberArenaStage {
     required this.panels,
     required this.cubeMesh,
     required this.cubeSeeds,
+    this.deckMat,
+    this.cyanBeamMat,
+    this.redBeamMat,
+    this.centerLineMat,
   });
 
   static const int rows = 3;
@@ -195,6 +199,10 @@ class CyberArenaStage {
   final List<List<ArenaPanelVisual>> panels;
   final InstancedMesh cubeMesh;
   final List<({vm.Vector3 basePos, double phase, double speed})> cubeSeeds;
+  final PhysicallyBasedMaterial? deckMat;
+  final PhysicallyBasedMaterial? cyanBeamMat;
+  final PhysicallyBasedMaterial? redBeamMat;
+  final PhysicallyBasedMaterial? centerLineMat;
 
   static double colToX(int col) => (col - (cols - 1) / 2.0) * tileSpacing;
   static double rowToZ(int row) => (row - (rows - 1) / 2.0) * tileSpacing;
@@ -668,7 +676,54 @@ class CyberArenaStage {
       panels: panels,
       cubeMesh: cubeMesh,
       cubeSeeds: cubeSeeds,
+      deckMat: deckMat,
+      cyanBeamMat: cyanBeamMat,
+      redBeamMat: redBeamMat,
+      centerLineMat: centerLineMat,
     );
+  }
+
+  /// Debug hot-reload helper: swaps Blender-backed `Stage_ArenaDeckFrame` and
+  /// `Stage_ArenaPanel` meshes in place after `stage_assets.glb` reloads while
+  /// preserving live panel ownership, damage states, and materials.
+  void hotReloadBlenderMeshes(Scene scene) {
+    final oldDeck = scene.root.getChildByName('arena_blender_deck');
+    if (oldDeck != null && deckMat != null && cyanBeamMat != null && redBeamMat != null && centerLineMat != null) {
+      final freshDeck = NaviModelAssets.clonePart(
+        'Stage_ArenaDeckFrame',
+        flipZForward: false,
+        reskin: (matName, orig) {
+          if (matName.startsWith('Inv_ArenaFrame')) return deckMat!;
+          if (matName.startsWith('Inv_CyanGlow')) return cyanBeamMat!;
+          if (matName.startsWith('Inv_CrimsonArmor')) return redBeamMat!;
+          if (matName.startsWith('Inv_WhiteHot')) return centerLineMat!;
+          return orig;
+        },
+      );
+      if (freshDeck != null) {
+        freshDeck.name = 'arena_blender_deck';
+        scene.root.remove(oldDeck);
+        scene.add(freshDeck);
+      }
+    }
+
+    if (NaviModelAssets.hasAsset('Stage_ArenaPanel')) {
+      for (final row in panels) {
+        for (final panel in row) {
+          final freshTile = NaviModelAssets.clonePart(
+            'Stage_ArenaPanel',
+            flipZForward: false,
+            reskin: (_, _) => panel.material,
+          );
+          if (freshTile != null) {
+            for (final child in List<Node>.of(panel.root.children)) {
+              panel.root.remove(child);
+            }
+            panel.root.add(freshTile);
+          }
+        }
+      }
+    }
   }
 
   void updateAmbient(double elapsedSeconds) {
@@ -695,12 +750,42 @@ class NaviStudioStage {
     required this.innerRing,
     required this.accentLight,
     required this.ringMaterial,
+    this.bevelDiscMat,
+    this.goldTickMat,
   });
 
-  final Node outerRing;
-  final Node innerRing;
+  Node outerRing;
+  Node innerRing;
   final PointLight accentLight;
   final PhysicallyBasedMaterial ringMaterial;
+  final PhysicallyBasedMaterial? bevelDiscMat;
+  final PhysicallyBasedMaterial? goldTickMat;
+
+  /// Debug hot-reload helper: replaces the Blender `Stage_StudioPedestal` node
+  /// in place when `stage_assets.glb` hot-reloads.
+  void hotReloadBlenderPedestal(Scene scene) {
+    if (outerRing.name != 'studio_blender_pedestal') return;
+    final fresh = NaviModelAssets.clonePart(
+      'Stage_StudioPedestal',
+      flipZForward: false,
+      reskin: (matName, orig) {
+        if (matName.startsWith('Inv_PlinthDark') && bevelDiscMat != null) return bevelDiscMat!;
+        if (matName.startsWith('Inv_GoldTrim') && goldTickMat != null) return goldTickMat!;
+        if (matName.startsWith('Inv_CyanGlow') || matName.startsWith('Inv_AquaTrim')) {
+          return ringMaterial;
+        }
+        return orig;
+      },
+    );
+    if (fresh == null) return;
+    fresh
+      ..name = 'studio_blender_pedestal'
+      ..position = vm.Vector3(0, -0.18, 0);
+    scene.root.remove(outerRing);
+    scene.add(fresh);
+    outerRing = fresh;
+    innerRing = fresh;
+  }
 
   static vm.Vector3 _rimLightColor(Color accent) {
     final softened = Color.lerp(accent, const Color(0xFFFFFFFF), 0.38) ?? accent;
@@ -961,6 +1046,8 @@ class NaviStudioStage {
         innerRing: blenderPedestal,
         accentLight: accentLight,
         ringMaterial: ringMat,
+        bevelDiscMat: bevelDiscMat,
+        goldTickMat: goldTickMat,
       );
     }
 

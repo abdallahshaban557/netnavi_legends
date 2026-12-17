@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_scene/scene.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math.dart' as vm;
@@ -86,7 +87,26 @@ class _NaviStageViewState extends State<NaviStageView> {
     super.initState();
     _distance = widget.cameraDistance;
     _activeEmote = widget.emote;
+    if (kDebugMode) {
+      NaviModelAssets.reloadVersion.addListener(_onAssetsHotReloaded);
+    }
     _initScene();
+  }
+
+  void _onAssetsHotReloaded() {
+    if (!mounted || !_ready) return;
+    _stage?.hotReloadBlenderPedestal(_scene);
+    if (_exitingRig != null) {
+      _scene.root.remove(_exitingRig!.root);
+      _exitingRig = null;
+    }
+    if (_rig != null) {
+      _scene.root.remove(_rig!.root);
+      _rig = null;
+    }
+    _rigCache.clear();
+    _transitionProgress = 1.0;
+    _rebuildNaviRig(widget.profile);
   }
 
   Future<void> _initScene() async {
@@ -330,6 +350,9 @@ class _NaviStageViewState extends State<NaviStageView> {
 
   @override
   void dispose() {
+    if (kDebugMode) {
+      NaviModelAssets.reloadVersion.removeListener(_onAssetsHotReloaded);
+    }
     _rigCache.clear();
     _rig = null;
     _exitingRig = null;
