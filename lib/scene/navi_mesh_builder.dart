@@ -752,14 +752,16 @@ class NaviRig {
       barrierNode.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), time * 2.0);
     }
 
-    // Dynamic Mega Buster morph: symmetrical gloved hands at rest; morphs into the
-    // Mega Buster only while firing or charging the Buster (and not overridden by a
-    // Battle Chip weapon overlay attached to weaponNode).
-    final showBuster = !hasChipOverlay &&
-        ((inCombat && (busterRecoil > 0.01 || chargeRatio > 0.04)) ||
-            (!inCombat && emote == NaviEmote.charge && emoteTimer > 0));
-    _setRightHandVisible(!showBuster && !hasChipOverlay);
-    busterMorphNode.visible = showBuster;
+    // Permanent default Mega Buster on the right arm: always shown at rest
+    // (the character simply lifts the arm up to charge/fire), and hidden only
+    // while a Battle Chip arm-weapon overlay (Cannon, Sword, Laser) is active.
+    if (usesBlenderAnimations) {
+      _setRightHandVisible(!hasChipOverlay);
+      busterMorphNode.visible = false;
+    } else {
+      _setRightHandVisible(false);
+      busterMorphNode.visible = !hasChipOverlay;
+    }
 
     // 2-Stage Buster Charge VFX:
     // Stage 1 (0% -> 99%): Radial cyan energy streaks sucking STRAIGHT INTO the Buster muzzle (absorbing!)
@@ -1264,21 +1266,10 @@ class NaviMeshBuilder {
         final weaponNode = Node(name: 'weapon_rig')..position = vm.Vector3(0, -0.015, 0);
         weaponSocketFlip.add(weaponNode);
 
-        final blenderBuster = NaviModelAssets.clonePart('Acc_Weapon_MegaBuster', reskin: reskin);
-        final Node busterMorphNode;
-        if (blenderBuster != null) {
-          busterMorphNode = Node(name: 'buster_morph')..visible = false;
-          busterMorphNode.add(blenderBuster);
-        } else {
-          busterMorphNode = _buildBusterMorphNode(
-            primaryMat: primaryMat ?? fallbackPrimaryMat,
-            secondaryMat: secondaryMat ?? fallbackSecondaryMat,
-            darkMachinedMat: fallbackDarkMat,
-            titaniumJointMat: fallbackTitaniumMat,
-            glowMat: glowMat ?? fallbackGlowMat,
-            whiteCoreMat: fallbackWhiteMat,
-          );
-        }
+        // The rigged Blender `Part_Forearm_NegX` mesh IS the permanent Mega Buster
+        // on the right arm, so keep an empty placeholder here (preserving the
+        // `weaponNode.children.length > 2` Battle Chip overlay contract with 0 extra draw calls).
+        final busterMorphNode = Node(name: 'buster_morph')..visible = false;
         weaponNode.add(busterMorphNode);
 
         // Bind all Blender NLA Actions into AnimationClips for smooth runtime crossfading!
@@ -2028,7 +2019,7 @@ class NaviMeshBuilder {
     root.add(chargeFullShellNode);
 
     final muzzleChargeNode = Node(name: 'muzzle_charge')
-      ..position = vm.Vector3(0, -0.422, 0)
+      ..position = vm.Vector3(0, -0.392, 0)
       ..visible = false;
     final muzzleOrbNode = Node(mesh: Mesh(_sharedMuzzleOrbGeo, muzzleCoreMat));
     muzzleChargeNode.add(muzzleOrbNode);
@@ -4062,7 +4053,7 @@ class NaviMeshBuilder {
 
     // Buster muzzle charge anchor: radial energy streaks pull straight into the barrel tip!
     final muzzleChargeNode = Node(name: 'muzzle_charge')
-      ..position = vm.Vector3(0, -0.422, 0)
+      ..position = vm.Vector3(0, -0.392, 0)
       ..visible = false;
     final muzzleOrbNode = Node(mesh: Mesh(_sharedMuzzleOrbGeo, muzzleCoreMat));
     muzzleChargeNode.add(muzzleOrbNode);

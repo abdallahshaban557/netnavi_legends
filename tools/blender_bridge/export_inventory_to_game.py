@@ -46,7 +46,6 @@ _AERO_PART_DEFS = [
     ("Part_Forearm_PosX", "Forearm.L", (0.204, 0.0, 0.99)),
     ("Part_Forearm_NegX", "Forearm.R", (-0.204, 0.0, 0.99)),
     ("Part_Hand_PosX", "Hand.L", (0.216, 0.0, 0.788)),
-    ("Part_Hand_NegX", "Hand.R", (-0.216, 0.0, 0.788)),
     ("Part_Thigh_PosX", "Thigh.L", (0.082, 0.0, 0.82)),
     ("Part_Thigh_NegX", "Thigh.R", (-0.082, 0.0, 0.82)),
     ("Part_ShinBoot_PosX", "Shin.L", (0.128, 0.0, 0.47)),

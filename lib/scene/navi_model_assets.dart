@@ -90,7 +90,7 @@ class NaviModelAssets {
     }
 
     walk(root);
-    if (markBase && count >= 14) {
+    if (markBase && count >= 13) {
       _baseSceneRoot = root;
       _baseLoaded = true;
     }
