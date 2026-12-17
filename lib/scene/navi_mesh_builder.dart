@@ -98,7 +98,8 @@ class NaviRig {
 
   /// Smoothly crossfades between the Blender NLA Actions bundled in
   /// `assets/models/aero_netnavi.glb` (`Idle`, `CombatStance`, `MoveDash`,
-  /// `BusterAim`, `BusterRecoil`, `SwordSlash`, `HitRecoil`, `Victory`, `Defeat`).
+  /// `BusterAim`, `BusterMove`, `BusterRecoil`, `SwordSlash`, `HitRecoil`,
+  /// `Victory`, `Defeat`).
   void _updateBlenderClips({
     required double safeDt,
     required bool inCombat,
@@ -148,6 +149,12 @@ class NaviRig {
       if (!_wasBusterRecoil) {
         clips['BusterRecoil']?.replay();
       }
+    } else if (inCombat &&
+        (chargeRatio > 0.03 || hasChipOverlay || busterRecoil > 0.01) &&
+        moveIntensity > 0.14 &&
+        clips.containsKey('BusterMove')) {
+      desired = 'BusterMove';
+      blendSpeed = 20.0;
     } else if (inCombat &&
         (chargeRatio > 0.03 || hasChipOverlay || busterRecoil > 0.01) &&
         clips.containsKey('BusterAim')) {
@@ -689,12 +696,16 @@ class NaviRig {
         emote: emote,
         emoteTimer: emoteTimer,
       );
-      // Subtle root squash/hop & dash tilt on bodyPivot while Blender bones drive all joints!
-      final squashY = 1.0 - landSquash.clamp(0.0, 1.0) * 0.10;
-      final squashXZ = 1.0 + landSquash.clamp(0.0, 1.0) * 0.05;
+      // Subtle root squash/hop & velocity-scaled dash tilt on bodyPivot while Blender bones drive all joints!
+      final isAiming = inCombat && (chargeRatio > 0.03 || hasChipOverlay || busterRecoil > 0.01);
+      final squashY = 1.0 - landSquash.clamp(0.0, 1.0) * (isAiming ? 0.04 : 0.08);
+      final squashXZ = 1.0 + landSquash.clamp(0.0, 1.0) * (isAiming ? 0.02 : 0.04);
       bodyPivot.position = vm.Vector3(0.0, celebrateHop, 0.0);
       bodyPivot.scale = vm.Vector3(squashXZ, squashY, squashXZ);
-      final dashRoll = inCombat ? (-dashLateral.clamp(-1.0, 1.0) * 0.10) : 0.0;
+      final dashRollScale = isAiming ? 0.035 : 0.085;
+      final dashRoll = inCombat
+          ? (-dashLateral.clamp(-1.0, 1.0) * dashRollScale * moveIntensity)
+          : 0.0;
       bodyPivot.rotation = vm.Quaternion.euler(0.0, 0.0, dashRoll);
     } else {
       bodyPivot.position = vm.Vector3(_bodyX, _bodyY, _bodyZ);
@@ -1271,7 +1282,14 @@ class NaviMeshBuilder {
         weaponNode.add(busterMorphNode);
 
         // Bind all Blender NLA Actions into AnimationClips for smooth runtime crossfading!
-        const loopingActions = {'Idle', 'CombatStance', 'MoveDash', 'BusterAim', 'Victory'};
+        const loopingActions = {
+          'Idle',
+          'CombatStance',
+          'MoveDash',
+          'BusterAim',
+          'BusterMove',
+          'Victory',
+        };
         final clips = <String, AnimationClip>{};
         for (final anim in animatedRoot.parsedAnimations) {
           final clip = animatedRoot.createAnimationClip(anim);
